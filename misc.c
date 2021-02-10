@@ -1,4 +1,4 @@
-/* $XTermId: misc.c,v 1.966 2021/01/22 00:49:09 tom Exp $ */
+/* $XTermId: misc.c,v 1.968 2021/02/10 00:50:59 tom Exp $ */
 
 /*
  * Copyright 1999-2020,2021 by Thomas E. Dickey
@@ -223,12 +223,13 @@ unselectwindow(XtermWidget xw, int flag)
 	xtermDisplayCursor(xw);
     }
 
+    screen->select &= ~flag;
+
     if (!screen->always_highlight) {
 #if OPT_TEK4014
 	if (TEK4014_ACTIVE(xw)) {
 	    if (!Ttoggled)
 		TCursorToggle(tekWidget, TOGGLE);
-	    screen->select &= ~flag;
 	    if (!Ttoggled)
 		TCursorToggle(tekWidget, TOGGLE);
 	} else
@@ -240,7 +241,6 @@ unselectwindow(XtermWidget xw, int flag)
 		XUnsetICFocus(input->xic);
 #endif
 
-	    screen->select &= ~flag;
 	    if (screen->cursor_state && CursorMoved(screen))
 		HideCursor(xw);
 	    if (screen->cursor_state)
@@ -4530,7 +4530,7 @@ restore_DECCIR(XtermWidget xw, const char *cp)
     screen->cur_col = (value - 1);
 
     /* page */
-    if ((value = parse_int_param(&cp)) != 1)
+    if (parse_int_param(&cp) != 1)
 	return;
 
     /* rendition */
@@ -4565,7 +4565,7 @@ restore_DECCIR(XtermWidget xw, const char *cp)
     screen->curgr = (Char) value;
 
     /* character-set size */
-    if ((value = parse_chr_param(&cp)) != 0x4f)		/* works for xterm */
+    if (parse_chr_param(&cp) != 0x4f)	/* works for xterm */
 	return;
 
     /* SCS designators */

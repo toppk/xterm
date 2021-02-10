@@ -1,4 +1,4 @@
-/* $XTermId: main.c,v 1.870 2021/02/02 00:20:59 tom Exp $ */
+/* $XTermId: main.c,v 1.872 2021/02/10 00:33:22 tom Exp $ */
 
 /*
  * Copyright 2002-2020,2021 by Thomas E. Dickey
@@ -108,6 +108,12 @@
 #include <X11/neXtaw/Form.h>
 #elif defined(HAVE_LIB_XAWPLUS)
 #include <X11/XawPlus/Form.h>
+#endif
+
+#else
+
+#if defined(HAVE_LIB_XAW3DXFT)
+#include <X11/Xaw3dxft/Xaw3dXft.h>
 #endif
 
 #endif /* OPT_TOOLBAR */
@@ -3493,7 +3499,7 @@ findValidShell(const char *haystack, const char *needle)
 
     TRACE(("findValidShell:\n%s\n", NonNull(haystack)));
 
-    for (s = t = haystack; (s != 0) && (*s != '\0'); s = t) {
+    for (s = haystack; (s != 0) && (*s != '\0'); s = t) {
 	++count;
 	if ((t = strchr(s, '\n')) == 0) {
 	    t = s + strlen(s);
