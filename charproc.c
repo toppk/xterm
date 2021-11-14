@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.1846 2021/09/18 00:04:08 tom Exp $ */
+/* $XTermId: charproc.c,v 1.1852 2021/11/12 22:10:53 tom Exp $ */
 
 /*
  * Copyright 1999-2020,2021 by Thomas E. Dickey
@@ -736,7 +736,7 @@ static XtResource xterm_resources[] =
 #endif
 
 #if OPT_SIXEL_GRAPHICS
-    Bres(XtNsixelScrolling, XtCSixelScrolling, screen.sixel_scrolling, True),
+    Bres(XtNsixelScrolling, XtCSixelScrolling, screen.sixel_scrolling, False),
     Bres(XtNsixelScrollsRight, XtCSixelScrollsRight,
 	 screen.sixel_scrolls_right, False),
 #endif
@@ -1325,9 +1325,15 @@ resetMargins(XtermWidget xw)
 {
     TScreen *screen = TScreenOf(xw);
 
-    UIntClr(xw->flags, LEFT_RIGHT);
     reset_tb_margins(screen);
     reset_lr_margins(screen);
+}
+
+static void
+resetMarginMode(XtermWidget xw)
+{
+    UIntClr(xw->flags, LEFT_RIGHT);
+    resetMargins(xw);
 }
 
 static void
@@ -3760,11 +3766,15 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    if (screen->cursor_state)
 		HideCursor(xw);
 	    /*
-	     * DEC STD 070 does not mention left/right margins.  Likely the
-	     * text was for VT100, and not updated for VT420.
+	     * DEC STD 070 (see pages D-19 to D-20) does not mention left/right
+	     * margins.  The section is dated March 1985, not updated for the
+	     * VT420 (introduced in 1990).
 	     */
+	    UIntClr(xw->flags, ORIGIN);
+	    screen->do_wrap = False;
 	    resetRendition(xw);
 	    resetMargins(xw);
+	    xterm_ResetDouble(xw);
 	    CursorSet(screen, 0, 0, xw->flags);
 	    xtermParseRect(xw, 0, 0, &myRect);
 	    ScrnFillRectangle(xw, &myRect, 'E', 0, False);
@@ -4113,7 +4123,11 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 			    status = 2;		/* error in Pa */
 			    break;
 			}
+			if (status == 0 && !(optSixelGraphics(screen)
+					     || optRegisGraphics(screen)))
+			    status = 3;
 			break;
+# if OPT_SIXEL_GRAPHICS
 		    case 2:	/* graphics geometry */
 			switch (GetParam(1)) {
 			case 1:	/* read */
@@ -4137,7 +4151,10 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 			    status = 2;		/* error in Pa */
 			    break;
 			}
+			if (status == 0 && !optSixelGraphics(screen))
+			    status = 3;
 			break;
+#endif
 # if OPT_REGIS_GRAPHICS
 		    case 3:	/* ReGIS geometry */
 			switch (GetParam(1)) {
@@ -4159,6 +4176,8 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 			    status = 2;		/* error in Pa */
 			    break;
 			}
+			if (status == 0 && !optRegisGraphics(screen))
+			    status = 3;
 			break;
 #endif
 		    default:
@@ -4173,9 +4192,11 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    count = 0;
 		    reply.a_param[count++] = (ParmType) GetParam(0);
 		    reply.a_param[count++] = (ParmType) status;
-		    reply.a_param[count++] = (ParmType) result;
-		    if (GetParam(0) >= 2)
-			reply.a_param[count++] = (ParmType) result2;
+		    if (status == 0) {
+			reply.a_param[count++] = (ParmType) result;
+			if (GetParam(0) >= 2)
+			    reply.a_param[count++] = (ParmType) result2;
+		    }
 		    reply.a_nparam = (ParmType) count;
 		    reply.a_inters = 0;
 		    reply.a_final = 'S';
@@ -5737,15 +5758,24 @@ dotext(XtermWidget xw,
     for (offset = 0;
 	 offset < len && (chars_chomped > 0 || screen->do_wrap);
 	 offset += chars_chomped) {
+#if OPT_DEC_CHRSET
+	CLineData *ld = getLineData(screen, screen->cur_row);
+	int real_rmargin = (CSET_DOUBLE(GetLineDblCS(ld))
+			    ? (rmargin / 2)
+			    : rmargin);
+#else
+	int real_rmargin = rmargin;
+#endif
+	int last_col = LineMaxCol(screen, ld);
 	int width_here = 0;
 	int last_chomp = 0;
 	Boolean force_wrap;
 
 	chars_chomped = 0;
 	do {
-	    int right = ((screen->cur_col > rmargin)
-			 ? screen->max_col
-			 : rmargin);
+	    int right = ((screen->cur_col > real_rmargin)
+			 ? last_col
+			 : real_rmargin);
 	    int width_available = right + 1 - screen->cur_col;
 	    Boolean need_wrap = False;
 	    Boolean did_wrap = False;
@@ -5756,9 +5786,9 @@ dotext(XtermWidget xw,
 		screen->do_wrap = False;
 		if ((xw->flags & WRAPAROUND)) {
 		    WrapLine(xw);
-		    right = ((screen->cur_col > rmargin)
-			     ? screen->max_col
-			     : rmargin);
+		    right = ((screen->cur_col > real_rmargin)
+			     ? last_col
+			     : real_rmargin);
 		    width_available = right + 1 - screen->cur_col;
 		    next_col = screen->cur_col;
 		    did_wrap = True;
@@ -5850,7 +5880,7 @@ dotext(XtermWidget xw,
 		need_wrap = True;
 	    }
 
-	    if (chars_chomped != 0 && next_col <= screen->max_col) {
+	    if (chars_chomped != 0 && next_col <= last_col) {
 		WriteText(xw, buf + offset, chars_chomped);
 	    } else if (!did_wrap
 		       && len > 0
@@ -6138,6 +6168,37 @@ really_set_mousemode(XtermWidget xw,
 #endif
 
 /*
+ * DEC 070, pp 5-71 to 5-72.
+ */
+static void
+set_column_mode(XtermWidget xw)
+{
+    TScreen *screen = TScreenOf(xw);
+
+    xterm_ResetDouble(xw);
+    resetMargins(xw);
+    UIntSet(xw->flags, LEFT_RIGHT);
+    CursorSet(screen, 0, 0, xw->flags);
+}
+
+/*
+ * DEC 070, pp 5-29 to 5-30.
+ */
+static void
+set_left_right_margin_mode(XtermWidget xw)
+{
+    TScreen *screen = TScreenOf(xw);
+
+    if (screen->vtXX_level >= 4) {
+	if (IsLeftRightMode(xw)) {
+	    xterm_ResetDouble(xw);
+	} else {
+	    reset_lr_margins(screen);
+	}
+    }
+}
+
+/*
  * process DEC private modes set, reset
  */
 static void
@@ -6209,8 +6270,7 @@ dpmodes(XtermWidget xw, BitFunc func)
 		if (willResize)
 		    RequestResize(xw, -1, j, True);
 		(*func) (&xw->flags, IN132COLUMNS);
-		resetMargins(xw);
-		CursorSet(screen, 0, 0, xw->flags);
+		set_column_mode(xw);
 	    }
 	    break;
 	case srm_DECSCLM:	/* (slow scroll)        */
@@ -6408,11 +6468,7 @@ dpmodes(XtermWidget xw, BitFunc func)
 	case srm_DECLRMM:
 	    if (screen->vtXX_level >= 4) {	/* VT420 */
 		(*func) (&xw->flags, LEFT_RIGHT);
-		if (IsLeftRightMode(xw)) {
-		    xterm_ResetDouble(xw);
-		} else {
-		    reset_lr_margins(screen);
-		}
+		set_left_right_margin_mode(xw);
 	    }
 	    break;
 #if OPT_SIXEL_GRAPHICS
@@ -11200,7 +11256,7 @@ VTRealize(Widget w,
     set_cur_row(screen, 0);
     set_max_col(screen, Width(screen) / screen->fullVwin.f_width - 1);
     set_max_row(screen, Height(screen) / screen->fullVwin.f_height - 1);
-    resetMargins(xw);
+    resetMarginMode(xw);
 
     memset(screen->sc, 0, sizeof(screen->sc));
 
@@ -12524,7 +12580,7 @@ ReallyReset(XtermWidget xw, Bool full, Bool saved)
 #endif
 
     /* reset scrolling region */
-    resetMargins(xw);
+    resetMarginMode(xw);
 
     bitclr(&xw->flags, ORIGIN);
 
