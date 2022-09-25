@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.1888 2022/02/22 09:00:26 Vladimir.A.Pavlov Exp $ */
+/* $XTermId: charproc.c,v 1.1900 2022/09/25 17:45:08 tom Exp $ */
 
 /*
  * Copyright 1999-2021,2022 by Thomas E. Dickey
@@ -363,7 +363,7 @@ static XtActionsRec actionsList[] = {
     { "meta-sends-escape",	HandleMetaEsc },
     { "set-num-lock",		HandleNumLock },
 #endif
-#ifdef OPT_PRINT_ON_EXIT
+#if OPT_PRINT_ON_EXIT
     { "print-immediate",	HandlePrintImmediate },
     { "print-on-error",		HandlePrintOnError },
 #endif
@@ -384,8 +384,10 @@ static XtActionsRec actionsList[] = {
     { "scroll-lock",		HandleScrollLock },
 #endif
 #if OPT_SELECTION_OPS
+#if OPT_EXEC_SELECTION
     { "exec-formatted",		HandleExecFormatted },
     { "exec-selectable",	HandleExecSelectable },
+#endif
     { "insert-formatted",	HandleInsertFormatted },
     { "insert-selectable",	HandleInsertSelectable },
 #endif
@@ -731,6 +733,10 @@ static XtResource xterm_resources[] =
 	 "1000x1000"),
 #endif
 
+#if OPT_ISO_COLORS && OPT_WIDE_ATTRS && OPT_SGR2_HASH
+    Bres(XtNfaintIsRelative, XtCFaintIsRelative, screen.faint_relative, False),
+#endif
+
 #if OPT_SHIFT_FONTS
     Bres(XtNshiftFonts, XtCShiftFonts, misc.shift_fonts, True),
 #endif
@@ -814,6 +820,12 @@ static XtResource xterm_resources[] =
 
 #if OPT_RENDERFONT
     Bres(XtNforceXftHeight, XtCForceXftHeight, screen.force_xft_height, False),
+    Ires(XtNxftMaxGlyphMemory, XtCXftMaxGlyphMemory,
+	 screen.xft_max_glyph_memory, 0),
+    Ires(XtNxftMaxUnrefFonts, XtCXftMaxUnrefFonts,
+	 screen.xft_max_unref_fonts, 0),
+    Bres(XtNxftTrackMemUsage, XtCXftTrackMemUsage,
+	 screen.xft_track_mem_usage, DEF_TRACK_USAGE),
 #define RES_FACESIZE(n) Dres(XtNfaceSize #n, XtCFaceSize #n, misc.face_size[n], "0.0")
     RES_FACESIZE(1),
     RES_FACESIZE(2),
@@ -4049,8 +4061,11 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		}
 		reply.a_param[count++] = (ParmType) value;
 
-		if (sp->private_function
-		    && screen->vtXX_level >= 4) {	/* VT420 */
+		if (sp->private_function &&
+		    (screen->vtXX_level >= 4 ||
+		     (screen->terminal_id >= 330 &&
+		      screen->vtXX_level >= 3))) {
+		    /* VT330 (not VT320) and VT420 */
 		    reply.a_param[count++] = 1;
 		}
 		reply.a_final = 'R';
@@ -8650,7 +8665,13 @@ SwitchBufs(XtermWidget xw, int toBuf, Bool clearFirst)
 	HideCursor(xw);
 
     rows = MaxRows(screen);
-    SwitchBufPtrs(screen, toBuf);
+#if OPT_STATUS_LINE
+    if (IsStatusShown(screen) && (rows > 0)) {
+	/* avoid clearing the status-line in this function */
+	--rows;
+    }
+#endif
+    SwitchBufPtrs(xw, toBuf);
 
     if ((top = INX2ROW(screen, 0)) < rows) {
 	if (screen->scroll_amt) {
@@ -8680,10 +8701,27 @@ CheckBufPtrs(TScreen *screen)
  * Swap buffer line pointers between alternate and regular screens.
  */
 void
-SwitchBufPtrs(TScreen *screen, int toBuf)
+SwitchBufPtrs(XtermWidget xw, int toBuf)
 {
+    TScreen *screen = TScreenOf(xw);
+
     if (CheckBufPtrs(screen)) {
+#if OPT_STATUS_LINE
+	if (IsStatusShown(screen)
+	    && (screen->visbuf != screen->editBuf_index[toBuf])) {
+	    LineData *oldLD;
+	    LineData *newLD;
+	    int row = MaxRows(screen);
+
+	    oldLD = getLineData(screen, row);
+	    screen->visbuf = screen->editBuf_index[toBuf];
+	    newLD = getLineData(screen, row);
+
+	    copyLineData(newLD, oldLD);
+	}
+#else
 	screen->visbuf = screen->editBuf_index[toBuf];
+#endif
     }
 }
 
@@ -10187,6 +10225,9 @@ VTInitialize(Widget wrequest,
     for (i = 0; i <= fontMenu_lastBuiltin; ++i) {
 	init_Dres2(misc.face_size, i);
     }
+    init_Ires(screen.xft_max_glyph_memory);
+    init_Ires(screen.xft_max_unref_fonts);
+    init_Bres(screen.xft_track_mem_usage);
 
 #define ALLOC_FONTLIST(name,which,field) \
     init_Sres(misc.default_xft.field);\
@@ -10294,6 +10335,9 @@ VTInitialize(Widget wrequest,
 #endif
 #if OPT_DIRECT_COLOR
     init_Bres(screen.direct_color);
+#endif
+#if OPT_WIDE_ATTRS && OPT_SGR2_HASH
+    init_Bres(screen.faint_relative);
 #endif
 
     TRACE(("...will fake resources for color%d to color%d\n",
@@ -10437,6 +10481,11 @@ VTInitialize(Widget wrequest,
 #if OPT_RENDERFONT
     init_Ires(misc.limit_fontsets);
     wnew->work.max_fontsets = (unsigned) wnew->misc.limit_fontsets;
+    if (wnew->work.max_fontsets > 255) {
+	xtermWarning("limiting number of fontsets to 255 (was %u)\n",
+		     wnew->work.max_fontsets);
+	wnew->work.max_fontsets = 255;
+    }
 
     init_Sres(misc.render_font_s);
     wnew->work.render_font =
@@ -11118,6 +11167,9 @@ VTDestroy(Widget w GCC_UNUSED)
     TRACE_FREE_LEAK(xw->misc.locale_str);
     TRACE_FREE_LEAK(xw->misc.localefilter);
 #endif
+
+    TRACE_FREE_LEAK(xw->misc.cdXtraScroll_s);
+    TRACE_FREE_LEAK(xw->misc.tiXtraScroll_s);
 
 #if OPT_RENDERFONT
     TRACE_FREE_LEAK(xw->misc.default_xft.f_n);
