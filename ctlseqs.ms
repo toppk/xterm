@@ -1,9 +1,9 @@
 .\"#! troff -ms $1		-*- Nroff -*-
 .\" "XTerm Control Sequences" document
-.\" $XTermId: ctlseqs.ms,v 1.654 2022/11/25 01:07:51 tom Exp $
+.\" $XTermId: ctlseqs.ms,v 1.666 2023/01/07 01:30:20 tom Exp $
 .\"
 .\"
-.\" Copyright 1996-2021,2022 by Thomas E. Dickey
+.\" Copyright 1996-2022,2023 by Thomas E. Dickey
 .\"
 .\"                         All Rights Reserved
 .\"
@@ -69,8 +69,8 @@
 .\"
 .ds XT XTerm
 .ds xt xterm
-.ds LF Patch #377
-.ds RF 2022/11/24
+.ds LF Patch #378
+.ds RF 2023/01/06
 .\"
 .if n .pl 9999v		\" no page breaks in nroff
 .ND
@@ -346,7 +346,7 @@ X Consortium (1994)
 Thomas Dickey
 .AI
 XFree86 Project (1996-2006)
-invisible-island.net (2006-2022)
+invisible-island.net (2006-2023)
 updated for \*(XT \*(LF (\*(RF)
 .AU
 .
@@ -886,7 +886,7 @@ The string following the \*(``q\*('' is one of the following:
 for valid requests, replacing the \*(Pt with the corresponding \*(Cs
 string,
 or
-\*(Dc\*0\*$\*r\*(Pt\*s\*(ST
+\*(Dc\*0\*$\*r\*s\*(ST
 for invalid requests.
 .iP
 .IP \\*(Dc\\*(Ps\\*s\\*$\\*t\\*(Pt\\*s\\*(ST
@@ -924,6 +924,7 @@ use resources to determine their initial value.
 Because the resource variable may not reflect the current state,
 \fI\*(xt\fP provides control sequences for querying the state directly:
 .RS
+.iP
 .bP
 XTQALLOWED
 .bP
@@ -934,9 +935,11 @@ XTQMODKEYS
 .iP
 .IP \\*(Dc\\*+\\*p\\*(Pt\\*s\\*(ST
 Set Termcap/Terminfo Data (XTSETTCAP), \fI\*(xt\fP.
-The string following the \*(``p\*('' is a name to use for retrieving data from
-the terminal database.
-The data will be used for the \*(``tcap\*('' keyboard
+The string following the \*(``p\*('' is encoded in hexadecimal.
+After decoding it, \fI\*(xt\fP will use the name to
+retrieve data from the terminal database.
+If successful, that overrides the \fBtermName\fP resource when
+handling the \*(``tcap\*('' keyboard
 configuration's function- and special-keys, as well as by the
 Request Termcap/Terminfo String control.
 .
@@ -969,10 +972,14 @@ for valid requests, adding to \*(Pt an \*=,
 and the value of the corresponding string that \fI\*(xt\fP would send,
 or
 .br
-\*(Dc\*0\*+\*r\*(Pt\*s\*(ST
+\*(Dc\*0\*+\*r\*(ST
 for invalid requests.
 .br
 The strings are encoded in hexadecimal (2 digits per character).
+If more than one name is given, \fI\*(xt\fP replies with each
+name/value pair in the same response.
+An invalid name (one not found in \fI\*(xt\fP's tables)
+ends processing of the list of names.
 .Ed
 .\"
 .Ss Functions using \*(Cs, ordered by the final character(s)
@@ -1761,7 +1768,16 @@ The parameter \*(Pp identifies the resource to query.
 .iP
 .IP
 \*(XT's response can be used to restore this state,
-because it is formatted as an XTMODKEYS control.
+because it is formatted as an XTMODKEYS control, i.e.,
+.iP
+  \*(Cs\*>\*(Pp\*s\*m
+.iP
+where
+.iP
+  \*(Pp = \*0 \(-> \fBmodifyKeyboard\fP.
+  \*(Pp = \*1 \(-> \fBmodifyCursorKeys\fP.
+  \*(Pp = \*2 \(-> \fBmodifyFunctionKeys\fP.
+  \*(Pp = \*4 \(-> \fBmodifyOtherKeys\fP.
 .
 .iP
 .IP \\*(Cs\\*(Ps\\*s\\*n
@@ -2604,18 +2620,26 @@ then the selection is cleared.
   \*(Ps = \*6\*0 \(-> Query allowed features (XTQALLOWED).
 \fI\*(XT\fP replies with
 .sP
-  \*(Os\*6\*2\*s\*;\*(Pt\*s\*(ST
+  \*(Os\*6\*0\*s\*;\*(Pt\*s\*(ST
 .sP
 where \*(Pt is a comma-separated list
 of the \fIallowed\fP optional runtime features,
-e.g., \fBallowColorOps\fR.
+i.e., zero or more of these resource names:
+.iP
+  \fBallowColorOps\fR
+  \fBallowFontOps\fR
+  \fBallowMouseOps\fR
+  \fBallowPasteControls\fR
+  \fBallowTcapOps\fR
+  \fBallowTitleOps\fR
+  \fBallowWindowOps\fR
 .sP
-  \*(Ps = \*6\*1 \(-> Query disallowed features (XTQALLOWED).
+  \*(Ps = \*6\*1 \(-> Query disallowed features (XTQDISALLOWED).
 The second parameter (i.e., the main feature)
-must be one of the strings returned by \*(Os\*6\*0.
+must be one of the resource names returned by \*(Os\*6\*0.
 \fI\*(XT\fP replies with
 .sP
-  \*(Os\*6\*2\*s\*;\*(Pt\*s\*(ST
+  \*(Os\*6\*1\*s\*;\*(Pt\*s\*(ST
 .sP
 where \*(Pt is a comma-separated list
 of the optional runtime features which would be disallowed

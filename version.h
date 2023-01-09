@@ -1,7 +1,7 @@
-/* $XTermId: version.h,v 1.534 2022/11/25 23:59:32 tom Exp $ */
+/* $XTermId: version.h,v 1.536 2023/01/09 10:29:58 tom Exp $ */
 
 /*
- * Copyright 1998-2021,2022 by Thomas E. Dickey
+ * Copyright 1998-2022,2023 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -38,8 +38,8 @@
  * version of X to which this version of xterm has been built.  The resulting
  * number in parentheses is my patch number (Thomas E. Dickey).
  */
-#define XTERM_PATCH   377
-#define XTERM_DATE    2022-11-25
+#define XTERM_PATCH   378
+#define XTERM_DATE    2023-01-09
 
 #ifndef __vendorversion__
 #define __vendorversion__ "XTerm"

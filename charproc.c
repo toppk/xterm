@@ -1,7 +1,7 @@
-/* $XTermId: charproc.c,v 1.1919 2022/11/25 08:51:47 tom Exp $ */
+/* $XTermId: charproc.c,v 1.1924 2023/01/09 00:26:45 tom Exp $ */
 
 /*
- * Copyright 1999-2021,2022 by Thomas E. Dickey
+ * Copyright 1999-2022,2023 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -838,6 +838,7 @@ static XtResource xterm_resources[] =
     Sres(XtNfaceName, XtCFaceName, misc.default_xft.f_n, DEFFACENAME),
     Sres(XtNrenderFont, XtCRenderFont, misc.render_font_s, "default"),
     Ires(XtNlimitFontsets, XtCLimitFontsets, misc.limit_fontsets, DEF_XFT_CACHE),
+    Ires(XtNlimitFontWidth, XtCLimitFontWidth, misc.limit_fontwidth, 10),
 #if OPT_RENDERWIDE
     Sres(XtNfaceNameDoublesize, XtCFaceNameDoublesize, misc.default_xft.f_w, DEFFACENAME),
 #endif
@@ -2276,7 +2277,7 @@ set_mod_fkeys(XtermWidget xw, int which, int what, Bool enabled)
 }
 
 static void
-report_mod_fkeys(XtermWidget xw, int which)
+report_mod_fkeys(XtermWidget xw, int which)	/* XTQMODKEYS */
 {
 #define GET_MOD_FKEYS(field) \
     reply.a_param[1] = (ParmType) xw->keyboard.modify_now.field
@@ -2827,6 +2828,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
     do {
 #if OPT_WIDE_CHARS
 	int this_is_wide = 0;
+	int is_formatter = 0;
 
 	/*
 	 * Handle zero-width combining characters.  Make it faster by noting
@@ -2837,7 +2839,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	if (c >= 0x300
 	    && screen->wide_chars
 	    && CharWidth(screen, c) == 0
-	    && !isWideControl(c)) {
+	    && !(is_formatter = (CharacterClass((int) c) == CNTRL))) {
 	    int prev, test;
 	    Boolean used = True;
 	    int use_row;
@@ -2942,7 +2944,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	     * printing characters.
 	     */
 	    if (sp->parsestate == sp->groundtable) {
-		sp->nextstate = CASE_PRINT;
+		sp->nextstate = is_formatter ? CASE_IGNORE : CASE_PRINT;
 	    } else if (sp->parsestate == sos_table) {
 		c &= WIDEST_ICHAR;
 		if (c > 255) {
@@ -10554,6 +10556,12 @@ VTInitialize(Widget wrequest,
 
 #if OPT_RENDERFONT
     init_Ires(misc.limit_fontsets);
+    init_Ires(misc.limit_fontwidth);
+    if (wnew->misc.limit_fontwidth > 50) {
+	xtermWarning("limiting extra fontwidth percent to 50 (was %u)\n",
+		     wnew->misc.limit_fontwidth);
+	wnew->misc.limit_fontwidth = 50;
+    }
     wnew->work.max_fontsets = (unsigned) wnew->misc.limit_fontsets;
     if (wnew->work.max_fontsets > 255) {
 	xtermWarning("limiting number of fontsets to 255 (was %u)\n",
@@ -12393,7 +12401,7 @@ VTSetValues(Widget cur,
 	(TScreenOf(curvt)->MenuFontName(TScreenOf(curvt)->menu_font_number) !=
 	 TScreenOf(newvt)->MenuFontName(TScreenOf(newvt)->menu_font_number)) ||
 	strcmp(NonNull(DefaultFontN(curvt)), NonNull(DefaultFontN(newvt)))) {
-	if (strcmp(DefaultFontN(curvt), DefaultFontN(newvt))) {
+	if (strcmp(NonNull(DefaultFontN(curvt)), NonNull(DefaultFontN(newvt)))) {
 	    TScreenOf(newvt)->MenuFontName(fontMenu_default) = DefaultFontN(newvt);
 	}
 	if (xtermLoadFont(newvt,

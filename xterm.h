@@ -1,7 +1,7 @@
-/* $XTermId: xterm.h,v 1.920 2022/11/25 00:18:40 tom Exp $ */
+/* $XTermId: xterm.h,v 1.922 2023/01/04 09:21:42 tom Exp $ */
 
 /*
- * Copyright 1999-2021,2022 by Thomas E. Dickey
+ * Copyright 1999-2022,2023 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -548,6 +548,7 @@ extern char **environ;
 #define XtNkeepSelection	"keepSelection"
 #define XtNkeyboardDialect	"keyboardDialect"
 #define XtNlimitFontsets	"limitFontsets"
+#define XtNlimitFontWidth	"limitFontWidth"
 #define XtNlimitResize		"limitResize"
 #define XtNlimitResponse	"limitResponse"
 #define XtNlocale		"locale"
@@ -758,6 +759,7 @@ extern char **environ;
 #define XtCKeepSelection	"KeepSelection"
 #define XtCKeyboardDialect	"KeyboardDialect"
 #define XtCLimitFontsets	"LimitFontsets"
+#define XtCLimitFontWidth	"LimitFontWidth"
 #define XtCLimitResize		"LimitResize"
 #define XtCLimitResponse	"LimitResponse"
 #define XtCLocale		"Locale"
@@ -1760,7 +1762,6 @@ extern void putXtermCell (TScreen * /* screen */, int  /* row */, int  /* col */
 #endif
 
 #if OPT_WIDE_CHARS
-extern Boolean isWideControl(unsigned /* ch */);
 extern int DamagedCells(TScreen * /* screen */, unsigned /* n */, int * /* klp */, int * /* krp */, int /* row */, int /* col */);
 extern int DamagedCurCells(TScreen * /* screen */, unsigned /* n */, int * /* klp */, int * /* krp */);
 extern unsigned AsciiEquivs(unsigned /* ch */);

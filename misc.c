@@ -1,7 +1,7 @@
-/* $XTermId: misc.c,v 1.1040 2022/11/25 00:45:51 tom Exp $ */
+/* $XTermId: misc.c,v 1.1044 2023/01/07 01:11:16 tom Exp $ */
 
 /*
- * Copyright 1999-2021,2022 by Thomas E. Dickey
+ * Copyright 1999-2022,2023 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -3562,7 +3562,6 @@ typedef enum {
     ,OSC_SelectionData = 52
     ,OSC_AllowedOps = 60
     ,OSC_DisallowedOps = 61
-    ,OSC_OpsResponse = 62
 } OscMiscOps;
 
 static Bool
@@ -4363,15 +4362,12 @@ do_osc(XtermWidget xw, Char *oscbuf, size_t len, int final)
 	break;
 #endif
 
-    case OSC_AllowedOps:
+    case OSC_AllowedOps:	/* XTQALLOWED */
 	report_allowed_ops(xw, final);
 	break;
 
-    case OSC_DisallowedOps:
+    case OSC_DisallowedOps:	/* XTQDISALLOWED */
 	report_disallowed_ops(xw, buf, final);
-	break;
-
-    case OSC_OpsResponse:
 	break;
 
     case OSC_Unused_30:
@@ -4892,12 +4888,12 @@ do_dcs(XtermWidget xw, Char *dcsbuf, size_t dcslen)
 	cp++;
 	switch (*cp) {
 #if OPT_TCAP_QUERY
-	case 'p':
+	case 'p':		/* XTSETTCAP */
 	    if (AllowTcapOps(xw, etSetTcap)) {
 		set_termcap(xw, cp + 1);
 	    }
 	    break;
-	case 'q':
+	case 'q':		/* XTGETTCAP */
 	    if (AllowTcapOps(xw, etGetTcap)) {
 		Bool fkey;
 		unsigned state;
@@ -4980,7 +4976,8 @@ do_dcs(XtermWidget xw, Char *dcsbuf, size_t dcslen)
 	    ++cp;
 	    if (AllowXResOps(xw)) {
 		Boolean first = True;
-		while (*cp != '\0') {
+		okay = True;
+		while (*cp != '\0' && okay) {
 		    const char *parsed = 0;
 		    const char *tmp;
 		    char *name = x_decode_hex(cp, &parsed);
@@ -4989,6 +4986,9 @@ do_dcs(XtermWidget xw, Char *dcsbuf, size_t dcslen)
 		    if (cp == parsed || name == NULL) {
 			free(name);
 			break;	/* no data found, error */
+		    }
+		    if ((cp - parsed) > 1024) {
+			break;	/* ignore improbable resource */
 		    }
 		    TRACE(("query-feature '%s'\n", name));
 		    if ((value = vt100ResourceToString(xw, name)) != 0) {
