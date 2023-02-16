@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.1924 2023/01/09 00:26:45 tom Exp $ */
+/* $XTermId: charproc.c,v 1.1934 2023/02/15 00:10:20 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey
@@ -583,6 +583,7 @@ static XtResource xterm_resources[] =
     Sres(XtNcursorBlink, XtCCursorBlink, screen.cursor_blink_s, "false"),
 #endif
     Bres(XtNcursorUnderLine, XtCCursorUnderLine, screen.cursor_underline, False),
+    Bres(XtNcursorBar, XtCCursorBar, screen.cursor_bar, False),
 
 #if OPT_BLINK_TEXT
     Bres(XtNshowBlinkAsBold, XtCCursorBlink, screen.blink_as_bold, DEFBLINKASBOLD),
@@ -2479,6 +2480,8 @@ StatusPutChars(XtermWidget xw, const char *value, int length)
 	Cardinal n;
 	for (n = 0; n < SL_BUFSIZ && length > 0 && *value != '\0'; ++n) {
 	    buffer[n] = CharOf(*value++);
+	    if (buffer[n] < 32 || buffer[n] > 126)
+		buffer[n] = ' ';	/* FIXME - provide for UTF-8 */
 	    --length;
 	}
 	buffer[n] = 0;
@@ -2493,6 +2496,7 @@ show_indicator_status(XtPointer closure, XtIntervalId * id GCC_UNUSED)
 {
     XtermWidget xw = (XtermWidget) closure;
     TScreen *screen = TScreenOf(xw);
+    int right_margin;
 
     time_t now;
     const char *parse;
@@ -2569,10 +2573,14 @@ show_indicator_status(XtPointer closure, XtIntervalId * id GCC_UNUSED)
 	    StatusPutChars(xw, parse, 1);
 	}
     }
-    while (screen->cur_col < screen->max_col)
-	StatusPutChars(xw, " ", 1);
+    right_margin = ScrnRightMargin(xw);
+    memset(buffer, ' ', (size_t) SL_BUFSIZ);
+    while (screen->cur_col < right_margin) {
+	int chunk = Min(SL_BUFSIZ, (right_margin - screen->cur_col));
+	StatusPutChars(xw, buffer, chunk);
+    }
 
-    ScrnRefresh(xw, FirstRowNumber(screen), 0, 1, screen->max_col, True);
+    ScrnRefresh(xw, FirstRowNumber(screen), 0, 1, right_margin, True);
     screen->status_active = False;
 
     CursorRestore2(xw, &screen->status_data[0]);
@@ -2609,6 +2617,7 @@ clear_status_line(XtermWidget xw)
 	int n;
 	char buffer[SL_BUFSIZ + 1];
 	CLineData *ld = getLineData(screen, screen->cur_row);
+	int right_margin = ScrnRightMargin(xw);
 
 	TRACE(("...text[%d:%d]:%s\n",
 	       screen->cur_row,
@@ -2617,7 +2626,7 @@ clear_status_line(XtermWidget xw)
 
 	memset(buffer, '#', SL_BUFSIZ);
 	for (n = 0; n < screen->max_col; n += SL_BUFSIZ) {
-	    StatusPutChars(xw, buffer, screen->max_col - n);
+	    StatusPutChars(xw, buffer, right_margin - n);
 	}
     }
 #endif
@@ -3178,6 +3187,56 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	if (xw->work.palette_changed) {
 	    repaintWhenPaletteChanged(xw, sp);
 	}
+#if OPT_STATUS_LINE
+	/*
+	 * If we are currently writing to the status-line, ignore controls that
+	 * apply only to the full screen, or which use features which we will
+	 * not support in the status-line.
+	 */
+	if (IsStatusShown(screen) && (screen)->status_active) {
+	    switch (sp->nextstate) {
+	    case CASE_DECDHL:
+	    case CASE_DECSWL:
+	    case CASE_DECDWL:
+	    case CASE_CUU:
+	    case CASE_CUD:
+	    case CASE_VPA:
+	    case CASE_VPR:
+	    case CASE_ED:
+	    case CASE_TRACK_MOUSE:
+	    case CASE_DECSTBM:
+	    case CASE_DECALN:
+	    case CASE_GRAPHICS_ATTRIBUTES:
+	    case CASE_SPA:
+	    case CASE_EPA:
+	    case CASE_SU:
+	    case CASE_IND:
+	    case CASE_CPL:
+	    case CASE_CNL:
+	    case CASE_NEL:
+	    case CASE_RI:
+#if OPT_DEC_LOCATOR
+	    case CASE_DECEFR:
+	    case CASE_DECELR:
+	    case CASE_DECSLE:
+	    case CASE_DECRQLP:
+#endif
+#if OPT_DEC_RECTOPS
+	    case CASE_DECRQCRA:
+	    case CASE_DECCRA:
+	    case CASE_DECERA:
+	    case CASE_DECFRA:
+	    case CASE_DECSERA:
+	    case CASE_DECSACE:
+	    case CASE_DECCARA:
+	    case CASE_DECRARA:
+#endif
+		ResetState(sp);
+		sp->nextstate = -1;	/* not a legal state */
+		break;
+	    }
+	}
+#endif
 
 	switch (sp->nextstate) {
 	case CASE_PRINT:
@@ -6154,7 +6213,7 @@ in_put(XtermWidget xw)
 	     * of output.
 	     */
 	    if (size == FRG_SIZE) {
-		init_timeval(&my_timeout, 0);
+		init_timeval(&my_timeout, 0L);
 		i = Select(max_plus1, &select_mask, &write_mask, 0, &my_timeout);
 		if (i > 0 && FD_ISSET(screen->respond, &select_mask)) {
 		    sched_yield();
@@ -6183,7 +6242,7 @@ in_put(XtermWidget xw)
 	    XFD_COPYSET(&pty_mask, &write_mask);
 	} else
 	    FD_ZERO(&write_mask);
-	init_timeval(&my_timeout, 0);
+	init_timeval(&my_timeout, 0L);
 	time_select = 0;
 
 	/*
@@ -6205,12 +6264,12 @@ in_put(XtermWidget xw)
 		}
 #if OPT_STATUS_LINE
 	    if ((screen->status_type == 1) && screen->status_timeout) {
-		ImproveTimeout(find_SL_Timeout(xw) * 1000);
+		ImproveTimeout(find_SL_Timeout(xw) * 1000L);
 		time_select = 1;
 	    }
 #endif
 	    if (screen->awaitInput) {
-		ImproveTimeout(50000);
+		ImproveTimeout(50000L);
 		time_select = 1;
 	    }
 #if OPT_BLINK_CURS
@@ -6221,9 +6280,9 @@ in_put(XtermWidget xw)
 		 * Compute the timeout for the blinking cursor to be much
 		 * smaller than the "on" or "off" interval.
 		 */
-		long tick = smaller_timeout((screen->blink_on < screen->blink_off)
-					    ? screen->blink_on
-					    : screen->blink_off);
+		long tick = smaller_timeout((long) ((screen->blink_on < screen->blink_off)
+						    ? screen->blink_on
+						    : screen->blink_off));
 		ImproveTimeout(tick);
 		time_select = 1;
 	    }
@@ -6247,7 +6306,7 @@ in_put(XtermWidget xw)
 
 	/* if there is room to write more data to the pty, go write more */
 	if (FD_ISSET(screen->respond, &write_mask)) {
-	    v_write(screen->respond, (Char *) 0, 0);	/* flush buffer */
+	    v_write(screen->respond, (Char *) 0, (size_t) 0);	/* flush buffer */
 	}
 
 	/* if there are X events already in our queue, it
@@ -8626,11 +8685,11 @@ unparse_end(XtermWidget xw)
     if (screen->unparse_len) {
 	TRACE(("unparse_end %u:%s\n",
 	       screen->unparse_len,
-	       visibleIChars(screen->unparse_bfr, screen->unparse_len)));
+	       visibleIChars(screen->unparse_bfr, (size_t) screen->unparse_len)));
 #ifdef VMS
 	tt_write(screen->unparse_bfr, screen->unparse_len);
 #else /* VMS */
-	writePtyData(screen->respond, screen->unparse_bfr, screen->unparse_len);
+	writePtyData(screen->respond, screen->unparse_bfr, (size_t) screen->unparse_len);
 #endif /* VMS */
 	screen->unparse_len = 0;
     }
@@ -9424,9 +9483,8 @@ set_flags_from_list(char *target,
 }
 
 #define InitCursorShape(target, source) \
-    target->cursor_shape = source->cursor_underline \
-	? CURSOR_UNDERLINE \
-	: CURSOR_BLOCK
+    target->cursor_shape = source->cursor_underline ? CURSOR_UNDERLINE : \
+                           source->cursor_bar ? CURSOR_BAR : CURSOR_BLOCK
 
 #if OPT_XRES_QUERY
 static XtResource *
@@ -9981,6 +10039,7 @@ VTInitialize(Widget wrequest,
     screen->cursor_blink_i = screen->cursor_blink;
 #endif
     init_Bres(screen.cursor_underline);
+    init_Bres(screen.cursor_bar);
     /* resources allow for underline or block, not (yet) bar */
     InitCursorShape(screen, TScreenOf(request));
 #if OPT_BLINK_CURS
@@ -12824,9 +12883,14 @@ ShowCursor(XtermWidget xw)
 	     * Finally, draw the underline.
 	     */
 	    screen->box->x = (short) x;
-	    screen->box->y = (short) (y + FontHeight(screen) - 2);
-	    XDrawLines(screen->display, VDrawable(screen), outlineGC,
-		       screen->box, NBOX, CoordModePrevious);
+	    screen->box->y = (short) (y
+				      + FontHeight(screen)
+				      - screen->box[2].y);
+	    XFillRectangle(screen->display, VDrawable(screen), outlineGC,
+			   screen->box->x,
+			   screen->box->y,
+			   (unsigned) screen->box[1].x,
+			   (unsigned) screen->box[2].y);
 	} else if (isCursorBar(screen)) {
 
 	    /*
@@ -12834,8 +12898,11 @@ ShowCursor(XtermWidget xw)
 	     */
 	    screen->box->x = (short) x;
 	    screen->box->y = (short) y;
-	    XDrawLines(screen->display, VDrawable(screen), outlineGC,
-		       screen->box, NBOX, CoordModePrevious);
+	    XFillRectangle(screen->display, VDrawable(screen), outlineGC,
+			   screen->box->x,
+			   screen->box->y,
+			   (unsigned) screen->box[1].x,
+			   (unsigned) screen->box[2].y);
 	} else {
 #if OPT_WIDE_ATTRS
 	    int italics_on = ((ld->attribs[cursor_col] & ATR_ITALIC) != 0);
@@ -13300,6 +13367,11 @@ ReallyReset(XtermWidget xw, Bool full, Bool saved)
     TRACE(("cursor_shape:%d blinks:%d\n",
 	   screen->cursor_shape,
 	   screen->cursor_blink));
+#endif
+#if OPT_STATUS_LINE
+    if (screen->vtXX_level >= 2) {
+	handle_DECSSDT(xw, 0);	/* DEC STD 070, page 14-10 */
+    }
 #endif
 
     /* reset scrolling region */

@@ -1,4 +1,4 @@
-/* $XTermId: xterm.h,v 1.922 2023/01/04 09:21:42 tom Exp $ */
+/* $XTermId: xterm.h,v 1.926 2023/02/14 23:49:04 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey
@@ -209,6 +209,12 @@
 
 #if defined(linux) || defined(__GLIBC__) || (defined(SYSV) && (defined(CRAY) || defined(macII) || defined(__hpux) || defined(__osf__) || defined(__sgi))) || !(defined(SYSV) || defined(__QNX__) || defined(VMS) || defined(__INTERIX))
 #define HAVE_INITGROUPS
+#endif
+
+#if !defined(USG) && !defined(__minix)
+#define HAVE_SETITIMER 1
+#else
+#define HAVE_SETITIMER 0
 #endif
 
 #endif /* HAVE_CONFIG_H */
@@ -485,6 +491,7 @@ extern char **environ;
 #define XtNcombiningChars	"combiningChars"
 #define XtNctrlFKeys		"ctrlFKeys"
 #define XtNcurses		"curses"
+#define XtNcursorBar		"cursorBar"
 #define XtNcursorBlink		"cursorBlink"
 #define XtNcursorBlinkXOR	"cursorBlinkXOR"
 #define XtNcursorColor		"cursorColor"
@@ -701,6 +708,7 @@ extern char **environ;
 #define XtCCombiningChars	"CombiningChars"
 #define XtCCtrlFKeys		"CtrlFKeys"
 #define XtCCurses		"Curses"
+#define XtCCursorBar		"CursorBar"
 #define XtCCursorBlink		"CursorBlink"
 #define XtCCursorBlinkXOR	"CursorBlinkXOR"
 #define XtCCursorOffTime	"CursorOffTime"
@@ -1147,6 +1155,9 @@ extern int main (int  /* argc */, char ** /* argv */ ENVP_ARG);
 extern int GetBytesAvailable (int  /* fd */);
 extern int kill_process_group (int  /* pid */, int  /* sig */);
 extern int nonblocking_wait (void);
+
+extern int get_tty_erase(int /* fd */, int /* default_erase */, const char * /* tag */);
+extern int get_tty_lnext(int /* fd */, int /* default_lnext */, const char * /* tag */);
 
 #if OPT_PTY_HANDSHAKE
 extern void first_map_occurred (void);
