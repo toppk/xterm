@@ -1,4 +1,4 @@
-/* $XTermId: xterm.h,v 1.926 2023/02/14 23:49:04 tom Exp $ */
+/* $XTermId: xterm.h,v 1.928 2023/03/24 00:02:01 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey
@@ -555,6 +555,7 @@ extern char **environ;
 #define XtNkeepSelection	"keepSelection"
 #define XtNkeyboardDialect	"keyboardDialect"
 #define XtNlimitFontsets	"limitFontsets"
+#define XtNlimitFontHeight	"limitFontHeight"
 #define XtNlimitFontWidth	"limitFontWidth"
 #define XtNlimitResize		"limitResize"
 #define XtNlimitResponse	"limitResponse"
@@ -767,6 +768,7 @@ extern char **environ;
 #define XtCKeepSelection	"KeepSelection"
 #define XtCKeyboardDialect	"KeyboardDialect"
 #define XtCLimitFontsets	"LimitFontsets"
+#define XtCLimitFontHeight	"LimitFontHeight"
 #define XtCLimitFontWidth	"LimitFontWidth"
 #define XtCLimitResize		"LimitResize"
 #define XtCLimitResponse	"LimitResponse"
@@ -977,8 +979,6 @@ extern void ReadLineButton             PROTO_XT_ACTIONS_ARGS;
 extern void report_char_class(XtermWidget);
 #endif
 
-#define IsLatin1(n)  (((n) >= 32 && (n) <= 126) || ((n) >= 160 && (n) <= 255))
-
 #if OPT_WIDE_CHARS
 #define WideCells(n) (((IChar)(n) >= first_widechar) ? my_wcwidth((wchar_t) (n)) : 1)
 #define isWideFrg(n) (((n) == HIDDEN_CHAR) || (WideCells((n)) == 2))
@@ -986,9 +986,11 @@ extern void report_char_class(XtermWidget);
 #define CharWidth(screen, n) ((!((screen)->utf8_mode) && ((n) < 256)) \
 			      ? (IsLatin1(n) ? 1 : 0) \
 			      : my_wcwidth((wchar_t) (n)))
+#define IsLatin1(n)  (((n) >= 32 && (n) <= 126) || ((n) >= 160 && (n) <= 255))
 #else
 #define WideCells(n) 1
 #define CharWidth(screen, n) (IsLatin1(n) ? 1 : 0)
+#define IsLatin1(n)  (((n) >= 32 && (n) <= 126) || ((n) >= 160))
 #endif
 
 /* cachedCgs.c */

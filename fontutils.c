@@ -1,4 +1,4 @@
-/* $XTermId: fontutils.c,v 1.762 2023/02/15 09:03:18 tom Exp $ */
+/* $XTermId: fontutils.c,v 1.774 2023/05/09 08:06:11 tom Exp $ */
 
 /*
  * Copyright 1998-2022,2023 by Thomas E. Dickey
@@ -1222,8 +1222,8 @@ reportOneVTFont(const char *tag,
 	ReportFonts("\t\tall chars:     %s\n", (fs->all_chars_exist
 						? "yes"
 						: "no"));
-	ReportFonts("\t\tdefault char:  %d\n", fs->default_char);
-	ReportFonts("\t\tdirection:     %d\n", fs->direction);
+	ReportFonts("\t\tdefault char:  %u\n", fs->default_char);
+	ReportFonts("\t\tdirection:     %u\n", fs->direction);
 	ReportFonts("\t\tascent:        %d\n", fs->ascent);
 	ReportFonts("\t\tdescent:       %d\n", fs->descent);
 	ReportFonts("\t\tfirst char:    %u\n", first_char);
@@ -1243,8 +1243,8 @@ reportOneVTFont(const char *tag,
 	    ReportFonts("\t\tmissing-chars: %u\n", missing);
 	    ReportFonts("\t\tpresent-chars: %u\n", countGlyphs(fs) - missing);
 	}
-	ReportFonts("\t\tmin_byte1:     %d\n", fs->min_byte1);
-	ReportFonts("\t\tmax_byte1:     %d\n", fs->max_byte1);
+	ReportFonts("\t\tmin_byte1:     %u\n", fs->min_byte1);
+	ReportFonts("\t\tmax_byte1:     %u\n", fs->max_byte1);
 	ReportFonts("\t\tproperties:    %d\n", fs->n_properties);
 	reportXCharStruct("min_bounds", &(fs->min_bounds));
 	reportXCharStruct("max_bounds", &(fs->max_bounds));
@@ -2188,7 +2188,7 @@ xtermLoadVTFonts(XtermWidget xw, String myName, String myClass)
 #define ALLOC_SUBLIST(which,field) \
 	    if (subresourceRec.default_font.field != NULL) { \
 		char *blob = x_strdup(subresourceRec.default_font.field); \
-		char *base = blob; \
+		char *base; \
 		for (base = blob; ; base = NULL) { \
 		    char *item = strtok(base, ","); \
 		    if (item == NULL) \
@@ -2399,7 +2399,7 @@ xtermSetCursorBox(TScreen *screen)
     int fw = FontWidth(screen) - 1;
     int fh = FontHeight(screen) - 1;
     int ww = isCursorBar(screen) ? fw / 8 : fw;
-    int hh = isCursorUnderline(screen) ? fw / 8 : fh;
+    int hh = isCursorUnderline(screen) ? fh / 8 : fh;
     if (ww < 2)
 	ww = 2;
     if (hh < 2)
@@ -3516,8 +3516,7 @@ xtermComputeFontInfo(XtermWidget xw,
 		     */
 		    if (screen->fnt_boxes) {
 			screen->fnt_boxes = 0;
-			TRACE(("Xft opened - will %suse internal line-drawing characters\n",
-			       screen->fnt_boxes ? "not " : ""));
+			TRACE(("Xft opened - will not use internal line-drawing characters\n"));
 		    }
 		}
 
@@ -4041,6 +4040,7 @@ xtermDrawBoxChar(XTermDraw * params,
 			   * screen->fnt_wide);
     unsigned font_height = (((params->draw_flags & DOUBLEHFONT) ? 2U : 1U)
 			    * screen->fnt_high);
+    unsigned thick;
 
     if (cells > 1)
 	font_width *= (unsigned) cells;
@@ -4123,17 +4123,16 @@ xtermDrawBoxChar(XTermDraw * params,
     setCgsBack(params->xw, cgsWin, cgsId, getCgsBack(params->xw, cgsWin, gc));
     gc2 = getCgsGC(params->xw, cgsWin, cgsId);
 
-    XSetLineAttributes(screen->display, gc2,
-		       (params->attr_flags & BOLD)
-		       ? ((font_height > 12)
-			  ? font_height / 12
-			  : 1)
-		       : ((font_height > 16)
-			  ? font_height / 16
-			  : 1),
-		       LineSolid,
-		       CapProjecting,
-		       JoinMiter);
+    thick = ((params->attr_flags & BOLD)
+	     ? (Max((unsigned) screen->fnt_high / 12, 1))
+	     : (Max((unsigned) screen->fnt_high / 16, 1))),
+	XSetLineAttributes(screen->display, gc2,
+			   thick,
+			   ((ch < XtNumber(lines))
+			    ? LineSolid
+			    : LineOnOffDash),	/* like xtermDrawMissing */
+			   CapProjecting,
+			   JoinMiter);
 
     if (ch == 1) {		/* diamond */
 	XPoint points[5];
@@ -4213,9 +4212,33 @@ xtermDrawBoxChar(XTermDraw * params,
 	}
     } else if (screen->force_all_chars) {
 	/* bounding rectangle, for debugging */
-	XDrawRectangle(screen->display, VDrawable(screen), gc2, x, y,
-		       font_width - 1,
-		       font_height - 1);
+	if ((params->draw_flags & DOUBLEHFONT)) {
+	    XRectangle clip;
+
+	    clip.x = 0;
+	    clip.y = 0;
+	    clip.width = (unsigned short) ((font_width - 1) + (unsigned) thick);
+	    clip.height = (unsigned short) ((unsigned) FontHeight(screen) + thick);
+
+	    if ((params->draw_flags & DOUBLEFIRST)) {
+		y -= (2 * FontDescent(screen));
+		clip.height =
+		    (unsigned short) (clip.height
+				      - ((unsigned short) FontDescent(screen)));
+	    } else {
+		y -= FontHeight(screen);
+		y += FontDescent(screen);
+		clip.y = (short) FontHeight(screen);
+	    }
+	    XSetClipRectangles(screen->display, gc2, x, y, &clip, 1, Unsorted);
+	}
+	XDrawRectangle(screen->display, VDrawable(screen), gc2,
+		       x + (int) thick, y + (int) thick,
+		       font_width - (2 * thick),
+		       font_height - (2 * thick));
+	if ((params->draw_flags & DOUBLEHFONT)) {
+	    XSetClipMask(screen->display, gc2, None);
+	}
     }
 }
 #endif /* OPT_BOX_CHARS */
@@ -4405,7 +4428,7 @@ findXftGlyph(XtermWidget xw, XTermXftFonts *fontData, unsigned wc)
     }
 
     /* initialize on the first call */
-    if (fontData->fontset == NULL) {
+    if (fontData->fontset == NULL && fontData->pattern != NULL) {
 	FcFontSet *sortedFonts;
 	FcPattern *myPattern;
 	int j;
@@ -4466,7 +4489,8 @@ findXftGlyph(XtermWidget xw, XTermXftFonts *fontData, unsigned wc)
 	FcPatternDestroy(myPattern);
 
 	fontData->fs_size = Min(MaxXftCache, fontData->fontset->nfont);
-    } {
+    }
+    if (fontData->fontset != NULL && fontData->fs_size > 0) {
 	XftFont *check;
 	int empty = fontData->fs_size;
 
@@ -5780,6 +5804,7 @@ getDoubleXftFont(XTermDraw * params, XTermXftFonts *data, unsigned chrset, unsig
 			    (void *) 0);
 	}
 	xtermOpenXft(xw, data, 0, face_name, sub_pattern, category);
+	data->pattern = sub_pattern;
     }
 }
 #endif

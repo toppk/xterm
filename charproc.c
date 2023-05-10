@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.1934 2023/02/15 00:10:20 tom Exp $ */
+/* $XTermId: charproc.c,v 1.1947 2023/05/09 08:03:02 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey
@@ -597,7 +597,7 @@ static XtResource xterm_resources[] =
 #if OPT_BOX_CHARS
     Bres(XtNforceBoxChars, XtCForceBoxChars, screen.force_box_chars, False),
     Bres(XtNforcePackedFont, XtCForcePackedFont, screen.force_packed, True),
-    Bres(XtNshowMissingGlyphs, XtCShowMissingGlyphs, screen.force_all_chars, False),
+    Bres(XtNshowMissingGlyphs, XtCShowMissingGlyphs, screen.force_all_chars, True),
     Bres(XtNassumeAllChars, XtCAssumeAllChars, screen.assume_all_chars, True),
 #endif
 
@@ -839,6 +839,7 @@ static XtResource xterm_resources[] =
     Sres(XtNfaceName, XtCFaceName, misc.default_xft.f_n, DEFFACENAME),
     Sres(XtNrenderFont, XtCRenderFont, misc.render_font_s, "default"),
     Ires(XtNlimitFontsets, XtCLimitFontsets, misc.limit_fontsets, DEF_XFT_CACHE),
+    Ires(XtNlimitFontHeight, XtCLimitFontHeight, misc.limit_fontheight, 10),
     Ires(XtNlimitFontWidth, XtCLimitFontWidth, misc.limit_fontwidth, 10),
 #if OPT_RENDERWIDE
     Sres(XtNfaceNameDoublesize, XtCFaceNameDoublesize, misc.default_xft.f_w, DEFFACENAME),
@@ -1660,25 +1661,29 @@ dump_params(void)
 		} \
 		size = new_length
 
-#define WriteNow() {						\
-	    unsigned single = 0;				\
-								\
-	    if (screen->curss) {				\
-		dotext(xw,					\
-		       screen->gsets[(int) (screen->curss)],	\
-		       sp->print_area,				\
-		       (Cardinal) 1);				\
-		screen->curss = 0;				\
-		single++;					\
-	    }							\
-	    if (sp->print_used > single) {			\
-		dotext(xw,					\
-		       screen->gsets[(int) (screen->curgl)],	\
-		       sp->print_area + single,			\
-		       (Cardinal) (sp->print_used - single));	\
-	    }							\
-	    sp->print_used = 0;					\
-	}							\
+#define WriteNow() {							\
+	    unsigned single = 0;					\
+									\
+	    if (screen->curss) {					\
+		if (sp->print_area != NULL) {				\
+		    dotext(xw,						\
+			   screen->gsets[(int) (screen->curss)],	\
+			   sp->print_area,				\
+			   (Cardinal) 1);				\
+		    single++;						\
+		}							\
+		screen->curss = 0;					\
+	    }								\
+	    if (sp->print_used > single) {				\
+		if (sp->print_area != NULL) {				\
+		    dotext(xw,						\
+			   screen->gsets[(int) (screen->curgl)],	\
+			   sp->print_area + single,			\
+			   (Cardinal) (sp->print_used - single));	\
+		}							\
+	    }								\
+	    sp->print_used = 0;						\
+	}								\
 
 #define PARSE_SRM 1
 
@@ -2417,10 +2422,10 @@ find_SL_Timeout(XtermWidget xw)
     case SLwritten:
 	break;
     case SLclock:
-	result = 1000;
+	result = DEF_SL_CLOCK;
 	break;
     case SLcoords:
-	result = 80;
+	result = DEF_SL_COORDS;
 	break;
     }
     return result;
@@ -2434,38 +2439,37 @@ StatusInit(SavedCursor * data)
     data->sgr_background = -1;
 }
 
+#define SL_SAVE(n) \
+	do { \
+	    TRACE(("@%d saving %s to %d,%d\n", __LINE__, \
+		  (n) ? "status" : "main", \
+		  screen->cur_row, \
+		  screen->cur_col)); \
+	    CursorSave2(xw, &screen->status_data[n]); \
+	} while (0)
+#define SL_RESTORE(n) \
+	do { \
+	    CursorRestore2(xw, &screen->status_data[n]); \
+	    TRACE(("@%d restored %s to %d,%d\n", __LINE__, \
+		  (n) ? "status" : "main", \
+		  screen->status_data[n].row, \
+		  screen->status_data[n].col)); \
+	} while (0)
+
 /* save the status-line position, restore main display */
-static void
-StatusSave(XtermWidget xw)
-{
-    TScreen *screen = TScreenOf(xw);
-
-    CursorSave2(xw, &screen->status_data[1]);
-    CursorRestore2(xw, &screen->status_data[0]);
-
-    TRACE(("...StatusSave %d,%d -> %d,%d (main)\n",
-	   screen->status_data[1].row,
-	   screen->status_data[1].col,
-	   screen->cur_row,
-	   screen->cur_col));
-}
+#define SL_SAVE2() \
+	do { \
+	    SL_SAVE(1); \
+	    SL_RESTORE(0); \
+	} while (0)
 
 /* save the main-display position, restore status-line */
-static void
-StatusRestore(XtermWidget xw)
-{
-    TScreen *screen = TScreenOf(xw);
-
-    CursorSave2(xw, &screen->status_data[0]);
-    CursorRestore2(xw, &screen->status_data[1]);
-    screen->cur_row = FirstRowNumber(screen);
-
-    TRACE(("...StatusRestore %d,%d -> %d,%d (status)\n",
-	   screen->status_data[0].row,
-	   screen->status_data[0].col,
-	   screen->cur_row,
-	   screen->cur_col));
-}
+#define SL_RESTORE2() \
+	do { \
+	    SL_SAVE(0); \
+	    SL_RESTORE(1); \
+	    screen->cur_row = FirstRowNumber(screen); \
+	} while (0)
 
 static void
 StatusPutChars(XtermWidget xw, const char *value, int length)
@@ -2507,13 +2511,15 @@ show_indicator_status(XtPointer closure, XtIntervalId * id GCC_UNUSED)
 	screen->status_timeout = False;
 	return;
     }
-    if (screen->status_active) {
+    if (screen->status_active && (screen->status_type == screen->status_shown)) {
 	return;
     }
 
     screen->status_active = True;
 
-    CursorSave2(xw, &screen->status_data[0]);
+    if (screen->status_shown <= 1) {
+	SL_SAVE(0);
+    }
     screen->cur_row = FirstRowNumber(screen);
     screen->cur_col = 0;
 
@@ -2583,7 +2589,7 @@ show_indicator_status(XtPointer closure, XtIntervalId * id GCC_UNUSED)
     ScrnRefresh(xw, FirstRowNumber(screen), 0, 1, right_margin, True);
     screen->status_active = False;
 
-    CursorRestore2(xw, &screen->status_data[0]);
+    SL_RESTORE(0);
 
     /* if we processed a position or date/time, repeat */
     interval = find_SL_Timeout(xw);
@@ -2673,37 +2679,64 @@ resize_status_line(XtermWidget xw)
  * DEC STD 070, chapter 14 "VSRM - Status Display Extension"
  */
 static void
-update_status_line(XtermWidget xw)
+update_status_line(XtermWidget xw, int new_active, int new_type)
 {
+    /* *INDENT-EQLS* */
     TScreen *screen = TScreenOf(xw);
+    int old_active  = screen->status_active;
+    int old_type    = screen->status_type;
+    int old_shown   = screen->status_shown;
 
     TRACE_SL("update_status_line");
 
+    if (new_active >= 0 && new_active <= 1) {
+	screen->status_active = new_active;
+	if (old_active == new_active) {
+	    goto finish;
+	}
+	if (old_type < 2) {
+	    goto finish;
+	}
+	if (new_active && !old_active) {
+	    SL_SAVE(0);
+	}
+    } else if (new_type >= 0 && new_type <= 2) {
+	screen->status_type = new_type;
+    } else {
+	goto finish;
+    }
+
     if (screen->status_type == 1) {
+	int next_shown = screen->status_type;
 	if (screen->status_type != screen->status_shown) {
 	    if (screen->status_shown == 0) {
 		resize_status_line(xw);
 	    } else {
 		clear_status_line(xw);
 	    }
-	    screen->status_shown = screen->status_type;
-	    TRACE_SL("...updating shown");
 	}
 	show_indicator_status(xw, NULL);
+	if (screen->status_shown != next_shown) {
+	    screen->status_shown = next_shown;
+	    TRACE_SL("...updating shown");
+	}
+	if (old_shown == 2) {
+	    SL_RESTORE(0);
+	}
     } else if (screen->status_active) {
 	if (screen->status_type != screen->status_shown) {
 	    Boolean do_resize = False;
 
 	    if (screen->status_type == 0) {
 		if (screen->status_shown >= 2) {
-		    StatusSave(xw);
+		    SL_SAVE2();
 		}
 		do_resize = True;	/* shrink... */
 		clear_status_line(xw);
 		StatusInit(&screen->status_data[1]);
 	    } else if (screen->status_shown == 0) {
 		if (screen->status_type >= 2) {
-		    StatusRestore(xw);
+		    SL_RESTORE2();
 		}
 		do_resize = True;	/* grow... */
 	    } else {
@@ -2723,7 +2756,7 @@ update_status_line(XtermWidget xw)
 		clear_status_line(xw);
 	    }
 	    if (screen->status_shown >= 2) {
-		StatusSave(xw);
+		SL_SAVE2();
 	    }
 	    if (screen->status_type == 0) {
 		screen->status_timeout = False;
@@ -2735,7 +2768,9 @@ update_status_line(XtermWidget xw)
 	    TRACE_SL("...updating shown");
 	}
     }
+  finish:
     TRACE_SL("update_status_line (done)");
+    return;
 }
 
 /*
@@ -2743,29 +2778,17 @@ update_status_line(XtermWidget xw)
  * forth between the main-display and the status-line without clearing the
  * status-line (unless the status-line was not shown before).
  *
- * This has no effect if the status-line displays an indicator (type==1).
+ * This has no effect if the status-line displays an indicator (type==1),
+ * or if no status-line type was selected (type==0).
  */
 static void
 handle_DECSASD(XtermWidget xw, int value)
 {
-    TScreen *screen = TScreenOf(xw);
-    Boolean updates = value ? True : False;
-
     TRACE(("CASE_DECSASD - select active status display: %s (currently %s)\n",
 	   BtoS(value),
-	   BtoS(screen->status_active)));
+	   BtoS(TScreenOf(xw)->status_active)));
 
-    if (screen->status_active != updates) {
-	screen->status_active = updates;
-	if (screen->status_type != 1) {
-	    if (updates) {
-		TRACE(("...@%d, saving main position %d,%d\n",
-		       __LINE__, screen->cur_row, screen->cur_col));
-		CursorSave2(xw, &screen->status_data[0]);
-	    }
-	    update_status_line(xw);
-	}
-    }
+    update_status_line(xw, value, -1);
 }
 
 /*
@@ -2781,22 +2804,16 @@ handle_DECSASD(XtermWidget xw, int value)
 static void
 handle_DECSSDT(XtermWidget xw, int value)
 {
-    TScreen *screen = TScreenOf(xw);
-
     TRACE(("CASE_DECSSDT - select type of status display: %d (currently %d)\n",
 	   value,
-	   screen->status_type));
-    if (value <= 2) {
-	screen->status_type = value;
-	if (!screen->status_active) {
-	    TRACE(("...@%d, saving main position %d,%d\n",
-		   __LINE__, screen->cur_row, screen->cur_col));
-	    CursorSave2(xw, &screen->status_data[0]);
-	}
-	update_status_line(xw);
-    }
+	   TScreenOf(xw)->status_type));
+
+    update_status_line(xw, -1, value);
 }
-#endif
+
+#else
+#define clear_status_line(xw)	/* nothing */
+#endif /* OPT_STATUS_LINE */
 
 #if OPT_VT52_MODE
 static void
@@ -2955,8 +2972,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    if (sp->parsestate == sp->groundtable) {
 		sp->nextstate = is_formatter ? CASE_IGNORE : CASE_PRINT;
 	    } else if (sp->parsestate == sos_table) {
-		c &= WIDEST_ICHAR;
-		if (c > 255) {
+		if ((c & WIDEST_ICHAR) > 255) {
 		    TRACE(("Found code > 255 while in SOS state: %04X\n", c));
 		    c = BAD_ASCII;
 		}
@@ -6893,6 +6909,12 @@ dpmodes(XtermWidget xw, BitFunc func)
 	    update_appcursor();
 	    break;
 	case srm_DECANM:	/* ANSI/VT52 mode      */
+#if OPT_STATUS_LINE
+	    if (screen->status_type == 2 && screen->status_active) {
+		/* DEC 070, section 14.2.3 item 4 */
+		/* EMPTY */ ;
+	    } else
+#endif
 	    if (IsSM()) {	/* ANSI (VT100) */
 		/*
 		 * Setting DECANM should have no effect, since this function
@@ -6939,8 +6961,13 @@ dpmodes(XtermWidget xw, BitFunc func)
 					  ? 132
 					  : 80)
 				      || j != MaxCols(screen));
-		if (!(xw->flags & NOCLEAR_COLM))
+		if (!(xw->flags & NOCLEAR_COLM)) {
+#if OPT_STATUS_LINE
+		    if (IsStatusShown(screen))
+			clear_status_line(xw);
+#endif
 		    ClearScreen(xw);
+		}
 		if (willResize)
 		    RequestResize(xw, -1, j, True);
 		(*func) (&xw->flags, IN132COLUMNS);
@@ -8571,14 +8598,14 @@ unparseseq(XtermWidget xw, ANSI *ap)
 	    }
 	    switch (ap->a_radix[i]) {
 	    case 16:
-		sprintf(temp, "%04X", ap->a_param[i] & 0xffff);
+		sprintf(temp, "%04X", UParmOf(ap->a_param[i]));
 		unparseputs(xw, temp);
 		break;
 	    case 1:
 		unparseputc(xw, ap->a_param[i]);
 		break;
 	    default:
-		unparseputn(xw, (unsigned) (UParm) ap->a_param[i]);
+		unparseputn(xw, UParmOf(ap->a_param[i]));
 		break;
 	    }
 	}
@@ -8648,7 +8675,7 @@ unparseputc(XtermWidget xw, int c)
      */
     if (screen->tc_query_code >= 0) {
 	char tmp[3];
-	sprintf(tmp, "%02X", c & 0xFF);
+	sprintf(tmp, "%02X", (unsigned) (c & 0xFF));
 	buf[len++] = CharOf(tmp[0]);
 	buf[len++] = CharOf(tmp[1]);
     } else
@@ -8933,9 +8960,15 @@ RequestResize(XtermWidget xw, int rows, int cols, Bool text)
 
     TRACE(("RequestResize(rows=%d, cols=%d, text=%d)\n", rows, cols, text));
 #if OPT_STATUS_LINE
-    if (IsStatusShown(screen) && (rows > 0)) {
-	TRACE(("...reserve a row for status-line\n"));
-	++rows;
+    if (IsStatusShown(screen)) {
+	if (rows == -1) {
+	    /* prevent shrinking on DECCOLM, XTRESTORE, DECSCPP, DECANM */
+	    rows = MaxRows(screen);
+	}
+	if (rows > 0) {
+	    TRACE(("...reserve a row for status-line\n"));
+	    ++rows;
+	}
     }
 #endif
 
@@ -10615,9 +10648,15 @@ VTInitialize(Widget wrequest,
 
 #if OPT_RENDERFONT
     init_Ires(misc.limit_fontsets);
+    init_Ires(misc.limit_fontheight);
+    if (wnew->misc.limit_fontheight > 50) {
+	xtermWarning("limiting extra fontheight percent to 50 (was %d)\n",
+		     wnew->misc.limit_fontheight);
+	wnew->misc.limit_fontheight = 50;
+    }
     init_Ires(misc.limit_fontwidth);
     if (wnew->misc.limit_fontwidth > 50) {
-	xtermWarning("limiting extra fontwidth percent to 50 (was %u)\n",
+	xtermWarning("limiting extra fontwidth percent to 50 (was %d)\n",
 		     wnew->misc.limit_fontwidth);
 	wnew->misc.limit_fontwidth = 50;
     }
@@ -11403,8 +11442,9 @@ VTDestroy(Widget w GCC_UNUSED)
     XtFree((void *) (xw->visInfo));
 
 #if OPT_WIDE_CHARS
+    FreeTypedBuffer(IChar);
     FreeTypedBuffer(XChar2b);
-    FreeTypedBuffer(char);
+    FreeTypedBuffer(Char);
 #endif
 #if OPT_RENDERFONT
 #if OPT_RENDERWIDE
