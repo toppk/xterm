@@ -1,4 +1,4 @@
-/* $XTermId: fontutils.c,v 1.774 2023/05/09 08:06:11 tom Exp $ */
+/* $XTermId: fontutils.c,v 1.773 2023/05/08 00:00:38 tom Exp $ */
 
 /*
  * Copyright 1998-2022,2023 by Thomas E. Dickey

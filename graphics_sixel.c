@@ -1,4 +1,4 @@
-/* $XTermId: graphics_sixel.c,v 1.45 2023/05/10 00:06:42 tom Exp $ */
+/* $XTermId: graphics_sixel.c,v 1.44 2023/05/09 20:30:24 tom Exp $ */
 
 /*
  * Copyright 2014-2022,2023 by Ross Combs

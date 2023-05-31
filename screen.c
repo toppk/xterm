@@ -1,4 +1,4 @@
-/* $XTermId: screen.c,v 1.628 2023/02/13 00:04:20 tom Exp $ */
+/* $XTermId: screen.c,v 1.627 2022/10/23 22:57:40 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey

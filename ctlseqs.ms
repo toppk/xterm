@@ -1,6 +1,6 @@
 .\"#! troff -ms $1		-*- Nroff -*-
 .\" "XTerm Control Sequences" document
-.\" $XTermId: ctlseqs.ms,v 1.669 2023/04/21 08:25:40 tom Exp $
+.\" $XTermId: ctlseqs.ms,v 1.668 2023/04/21 08:13:24 tom Exp $
 .\"
 .\"
 .\" Copyright 1996-2022,2023 by Thomas E. Dickey

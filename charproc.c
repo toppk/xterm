@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.1947 2023/05/09 08:03:02 tom Exp $ */
+/* $XTermId: charproc.c,v 1.1946 2023/05/03 00:19:48 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey

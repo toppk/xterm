@@ -1,4 +1,4 @@
-/* $XTermId: ptydata.c,v 1.158 2022/10/10 19:27:56 tom Exp $ */
+/* $XTermId: ptydata.c,v 1.157 2022/10/06 21:55:29 tom Exp $ */
 
 /*
  * Copyright 1999-2020,2022 by Thomas E. Dickey

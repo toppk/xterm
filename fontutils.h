@@ -1,4 +1,4 @@
-/* $XTermId: fontutils.h,v 1.142 2022/10/23 14:47:45 tom Exp $ */
+/* $XTermId: fontutils.h,v 1.141 2022/10/22 00:44:03 tom Exp $ */
 
 /*
  * Copyright 1998-2021,2022 by Thomas E. Dickey

@@ -5,7 +5,7 @@ Summary: X terminal emulator (development version)
 %global fullname %{my_middle}%{my_suffix}
 %global my_class XTermDev
 Name: %{fullname}
-Version: 381
+Version: 382
 Release: 1
 License: X11
 Group: User Interface/X

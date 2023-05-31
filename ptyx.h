@@ -1,4 +1,4 @@
-/* $XTermId: ptyx.h,v 1.1091 2023/05/02 08:19:02 tom Exp $ */
+/* $XTermId: ptyx.h,v 1.1090.1.2 2023/05/02 08:19:02 tom Exp tom $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey

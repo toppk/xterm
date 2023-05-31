@@ -1,4 +1,4 @@
-/* $XTermId: xterm.h,v 1.928 2023/03/24 00:02:01 tom Exp $ */
+/* $XTermId: xterm.h,v 1.927 2023/03/09 23:53:32 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey

@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# $XTermId: scroll.pl,v 1.4 2022/10/10 17:02:54 tom Exp $
+# $XTermId: vxt-scroll,v 1.4 2022/10/10 17:02:54 tom Exp $
 # -----------------------------------------------------------------------------
 # this file is part of xterm
 #

@@ -1,4 +1,4 @@
-/* $XTermId: print.c,v 1.173 2022/09/18 21:00:08 tom Exp $ */
+/* $XTermId: print.c,v 1.172 2021/03/02 00:19:13 tom Exp $ */
 
 /*
  * Copyright 1997-2021,2022 by Thomas E. Dickey
