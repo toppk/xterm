@@ -1,4 +1,4 @@
-/* $XTermId: trace.h,v 1.93 2022/02/21 22:54:05 tom Exp $ */
+/* $XTermId: trace.h,v 1.94 2022/10/06 20:40:49 tom Exp $ */
 
 /*
  * Copyright 1997-2021,2022 by Thomas E. Dickey

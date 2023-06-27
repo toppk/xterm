@@ -1,4 +1,4 @@
-/* $XTermId: linedata.c,v 1.101 2021/12/27 23:43:28 tom Exp $ */
+/* $XTermId: linedata.c,v 1.102 2022/09/18 21:17:43 tom Exp $ */
 
 /*
  * Copyright 2009-2021,2022 by Thomas E. Dickey

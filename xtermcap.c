@@ -1,4 +1,4 @@
-/* $XTermId: xtermcap.c,v 1.57 2023/01/02 17:50:43 tom Exp $ */
+/* $XTermId: xtermcap.c,v 1.58 2023/01/02 18:19:19 tom Exp $ */
 
 /*
  * Copyright 2007-2020,2023 by Thomas E. Dickey

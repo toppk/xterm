@@ -1,4 +1,4 @@
-/* $XTermId: util.c,v 1.932 2023/05/28 13:29:49 tom Exp $ */
+/* $XTermId: util.c,v 1.933 2023/05/29 18:16:51 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey

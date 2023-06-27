@@ -1,4 +1,4 @@
-/* $XTermId: main.c,v 1.901 2023/05/07 23:43:44 tom Exp $ */
+/* $XTermId: main.c,v 1.902 2023/05/09 07:49:19 tom Exp $ */
 
 /*
  * Copyright 2002-2022,2023 by Thomas E. Dickey

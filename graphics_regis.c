@@ -1,4 +1,4 @@
-/* $XTermId: graphics_regis.c,v 1.138 2023/03/07 09:27:50 tom Exp $ */
+/* $XTermId: graphics_regis.c,v 1.139 2023/03/08 01:06:03 tom Exp $ */
 
 /*
  * Copyright 2014-2022,2023 by Ross Combs

@@ -1,4 +1,4 @@
-/* $XTermId: wcwidth.c,v 1.60 2022/03/16 23:14:29 tom Exp $ */
+/* $XTermId: wcwidth.c,v 1.61 2022/09/24 00:24:57 tom Exp $ */
 
 /* $XFree86: xc/programs/xterm/wcwidth.c,v 1.9 2006/06/19 00:36:52 dickey Exp $ */
 

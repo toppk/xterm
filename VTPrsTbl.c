@@ -1,4 +1,4 @@
-/* $XTermId: VTPrsTbl.c,v 1.105 2022/11/24 16:29:46 tom Exp $ */
+/* $XTermId: VTPrsTbl.c,v 1.106 2022/11/25 01:19:18 tom Exp $ */
 
 /*
  * Copyright 1999-2021,2022 by Thomas E. Dickey
