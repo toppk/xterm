@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.1958 2023/07/10 15:53:46 tom Exp $ */
+/* $XTermId: charproc.c,v 1.1967 2023/10/01 20:01:36 tom Exp $ */
 
 /*
  * Copyright 1999-2022,2023 by Thomas E. Dickey
@@ -468,7 +468,7 @@ static XtResource xterm_resources[] =
     Bres(XtNshowWrapMarks, XtCShowWrapMarks, screen.show_wrap_marks, False),
     Bres(XtNhpLowerleftBugCompat, XtCHpLowerleftBugCompat, screen.hp_ll_bc, False),
     Bres(XtNi18nSelections, XtCI18nSelections, screen.i18nSelections, True),
-    Bres(XtNfastScroll, XtCFastScroll, screen.fastscroll, False),
+    Bres(XtNfastScroll, XtCFastScroll, screen.fastscroll, True),
     Bres(XtNjumpScroll, XtCJumpScroll, screen.jumpscroll, True),
     Bres(XtNkeepClipboard, XtCKeepClipboard, screen.keepClipboard, False),
     Bres(XtNkeepSelection, XtCKeepSelection, screen.keepSelection, True),
@@ -573,10 +573,10 @@ static XtResource xterm_resources[] =
 #endif
 
 #ifndef NO_ACTIVE_ICON
-    Sres("activeIcon", "ActiveIcon", misc.active_icon_s, "default"),
-    Ires("iconBorderWidth", XtCBorderWidth, misc.icon_border_width, 2),
-    Sres("iconFont", "IconFont", screen.icon_fontname, "nil2"),
-    Cres("iconBorderColor", XtCBorderColor, misc.icon_border_pixel, XtDefaultBackground),
+    Sres(XtNactiveIcon, XtCActiveIcon, misc.active_icon_s, "default"),
+    Ires(XtNiconBorderWidth, XtCBorderWidth, misc.icon_border_width, 2),
+    Sres(XtNiconFont, XtCIconFont, screen.icon_fontname, "nil2"),
+    Cres(XtNiconBorderColor, XtCBorderColor, misc.icon_border_pixel, XtDefaultBackground),
 #endif				/* NO_ACTIVE_ICON */
 
 #if OPT_BLINK_CURS
@@ -3335,7 +3335,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    xtermIndex(xw, 1);
 	    if (xw->flags & LINEFEED)
 		CarriageReturn(xw);
-	    else
+	    else if (screen->jumpscroll && !screen->fastscroll)
 		do_xevents(xw);
 	    break;
 
@@ -6422,8 +6422,13 @@ dotext(XtermWidget xw,
 #if OPT_WIDE_CHARS
     if (screen->vt100_graphics)
 #endif
-	if (!(len = (Cardinal) xtermCharSetOut(xw, buf, buf + len, charset)))
+    {
+	DECNRCM_codes rightset = screen->gsets[(int) (screen->curgr)];
+	if ((charset != nrc_ASCII
+	     || rightset != nrc_ASCII)
+	    && !(len = (Cardinal) xtermCharSetOut(xw, buf, buf + len, charset)))
 	    return;
+    }
 
     if_OPT_XMC_GLITCH(screen, {
 	Cardinal n;
@@ -7310,6 +7315,9 @@ dpmodes(XtermWidget xw, BitFunc func)
 		    CursorRestore(xw);
 	    }
 	    break;
+	case srm_FAST_SCROLL:
+	    set_bool_mode(screen->fastscroll);
+	    break;
 #if OPT_TCAP_FKEYS
 	case srm_TCAP_FKEYS:
 	    set_keyboard_type(xw, keyboardIsTermcap, IsSM());
@@ -7638,6 +7646,9 @@ savemodes(XtermWidget xw)
 		CursorSave(xw);
 	    }
 	    break;
+	case srm_FAST_SCROLL:
+	    DoSM(DP_FAST_SCROLL, screen->fastscroll);
+	    break;
 #if OPT_PASTE64 || OPT_READLINE
 	case srm_PASTE_IN_BRACKET:
 	    SCREEN_FLAG_save(screen, paste_brackets);
@@ -7943,6 +7954,9 @@ restoremodes(XtermWidget xw)
 	    if (!xw->misc.titeInhibit) {
 		CursorRestore(xw);
 	    }
+	    break;
+	case srm_FAST_SCROLL:
+	    DoRM(DP_FAST_SCROLL, screen->fastscroll);
 	    break;
 	case srm_ALTERNATE_SCROLL:
 	    DoRM(DP_ALTERNATE_SCROLL, screen->alternateScroll);
@@ -8464,61 +8478,50 @@ window_ops(XtermWidget xw)
 
     case ewPushTitle:		/* save the window's title(s) on stack */
 	if (AllowWindowOps(xw, ewPushTitle)) {
-	    SaveTitle *last = screen->save_title;
-	    SaveTitle *item = TypeCalloc(SaveTitle);
+	    SaveTitle item;
 
 	    TRACE(("...push title onto stack\n"));
-	    if (item != 0) {
-		switch (zero_if_default(1)) {
-		case 0:
-		    item->iconName = get_icon_label(xw);
-		    item->windowName = get_window_label(xw);
-		    break;
-		case 1:
-		    item->iconName = get_icon_label(xw);
-		    break;
-		case 2:
-		    item->windowName = get_window_label(xw);
-		    break;
-		}
-		item->next = last;
-		if (item->iconName == 0) {
-		    item->iconName = ((last == 0)
-				      ? get_icon_label(xw)
-				      : x_strdup(last->iconName));
-		}
-		if (item->windowName == 0) {
-		    item->windowName = ((last == 0)
-					? get_window_label(xw)
-					: x_strdup(last->windowName));
-		}
-		screen->save_title = item;
+	    item.iconName = NULL;
+	    item.windowName = NULL;
+	    switch (zero_if_default(1)) {
+	    case 0:
+		item.iconName = get_icon_label(xw);
+		item.windowName = get_window_label(xw);
+		break;
+	    case 1:
+		item.iconName = get_icon_label(xw);
+		break;
+	    case 2:
+		item.windowName = get_window_label(xw);
+		break;
 	    }
+	    xtermPushTitle(screen, zero_if_default(2), &item);
 	}
 	break;
 
     case ewPopTitle:		/* restore the window's title(s) from stack */
 	if (AllowWindowOps(xw, ewPopTitle)) {
-	    SaveTitle *item = screen->save_title;
+	    SaveTitle item;
 
-	    TRACE(("...pop title off stack\n"));
-	    if (item != 0) {
+	    TRACE(("...%s title off stack\n",
+		   (zero_if_default(2)
+		    ? "get"
+		    : "pop")));
+	    if (xtermPopTitle(screen, zero_if_default(2), &item)) {
 		switch (zero_if_default(1)) {
 		case 0:
-		    ChangeIconName(xw, item->iconName);
-		    ChangeTitle(xw, item->windowName);
+		    ChangeIconName(xw, item.iconName);
+		    ChangeTitle(xw, item.windowName);
 		    break;
 		case 1:
-		    ChangeIconName(xw, item->iconName);
+		    ChangeIconName(xw, item.iconName);
 		    break;
 		case 2:
-		    ChangeTitle(xw, item->windowName);
+		    ChangeTitle(xw, item.windowName);
 		    break;
 		}
-		screen->save_title = item->next;
-		free(item->iconName);
-		free(item->windowName);
-		free(item);
+		if (!zero_if_default(2))
+		    xtermFreeTitle(&item);
 	    }
 	}
 	break;
