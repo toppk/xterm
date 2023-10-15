@@ -1,6 +1,6 @@
 .\"#! troff -ms $1		-*- Nroff -*-
 .\" "XTerm Control Sequences" document
-.\" $XTermId: ctlseqs.ms,v 1.690 2023/10/09 12:41:18 tom Exp $
+.\" $XTermId: ctlseqs.ms,v 1.695 2023/10/14 10:24:47 tom Exp $
 .\"
 .\"
 .\" Copyright 1996-2022,2023 by Thomas E. Dickey
@@ -69,8 +69,8 @@
 .\"
 .ds XT XTerm
 .ds xt xterm
-.ds LF Patch #385
-.ds RF 2023/10/09
+.ds LF Patch #387
+.ds RF 2023/10/14
 .\"
 .if n .pl 9999v		\" no page breaks in nroff
 .ND
@@ -329,6 +329,7 @@
 .ds Pt \fIP\v'.3m'\h'-.2m'\s-2t\s0\v'-.3m'\fP
 .ds Pu \fIP\v'.3m'\h'-.2m'\s-2u\s0\v'-.3m'\fP
 .ds Pv \fIP\v'.3m'\h'-.2m'\s-2v\s0\v'-.3m'\fP
+.ds Pw \fIP\v'.3m'\h'-.2m'\s-2w\s0\v'-.3m'\fP
 .ds Px \fIP\v'.3m'\h'-.2m'\s-2x\s0\v'-.3m'\fP
 .ds Py \fIP\v'.3m'\h'-.2m'\s-2y\s0\v'-.3m'\fP
 .ds Ix \fIx\fP
@@ -728,6 +729,7 @@ used by the VT300-control for the 96-character British Latin-1.
 There are a few other 94-character sets:
   \*(Cc = \*0 \(-> DEC Special Character and Line Drawing Set, VT100.
   \*(Cc = \*< \(-> DEC Supplemental, VT200.
+  \*(Cc = \*< \(-> User Preferred Selection Set, VT300.
   \*(Cc = \*> \(-> DEC Technical, VT300.
 .br
 These are documented as 94-character sets (like USASCII) without NRCS:
@@ -873,6 +875,13 @@ The second parameter:
 The third parameter is a \*(``;\*(''-separated list of strings denoting
 the key-code separated by a \*(``/\*('' from the hex-encoded key value.
 The key codes correspond to the DEC function-key codes (e.g., F6=17).
+.
+.iP
+.IP \\*(Dc\\*(Ps\\*!\\*u\\*(Pt\\*s\\*(ST
+Assigning User-Preferred Supplemental Sets (DECAUPSS), VT320.
+\fI\*(XT\fP ignores this in UTF-8 mode.
+  \*(Dc\*0\*!\*u\*%\*5\*(ST	\(-> DEC Supplemental Graphic
+  \*(Dc\*1\*!\*u\*A\*(ST	\(-> ISO Latin-1 supplemental
 .
 .iP
 .IP \\*(Dc\\*$\\*q\\*(Pt\\*s\\*(ST
@@ -2230,11 +2239,33 @@ Reverse Attributes in Rectangular Area (DECRARA), VT400 and up.
 Restore cursor (SCORC, also ANSI.SYS).
 .
 .iP
+.IP \\*(Cs\\*&\\*u
+User-Preferred Supplemental Set (DECRQUPSS), VT320.
+Response is DECAUPSS:
+  \*(Dc\*0\*!\*u\*%\*5\*(ST	\(-> DEC Supplemental Graphic
+  \*(Dc\*1\*!\*u\*A\*(ST	\(-> ISO Latin-1 supplemental
+.
+.iP
 .IP \\*(Cs\\*(Ps\\*s\\*(Sp\\*u
 Set margin-bell volume (DECSMBV), VT520.
   \*(Ps = \*0, \*5, \*6, \*7, or \*8 \(-> high.
   \*(Ps = \*1 \(-> off.
   \*(Ps = \*2, \*3 or \*4 \(-> low.
+.
+.iP
+.IP \\*(Cs\\*(Dq\\*v
+Request Displayed Extent (DECRQDE), VT340, VT420.
+.br
+Response is
+.br
+  \*(Cs\*(Ph\*;\*(Pw\*;\*(Pc\*;\*(Pr\*;\*(Pp\*s\*(Dq\*v
+.br
+where
+  \*(Ph is the number of lines of the current page
+  \*(Pw is the number of columns of the current page
+  \*(Pc is the column number at the top-left of the window
+  \*(Pr is the row number at the top-left of the window
+  \*(Pp is the current page number
 .
 .iP
 .IP \\*(Cs\\*(Pt\\*s\\*;\\*(Pl\\*s\\*;\\*(Pb\\*s\\*;\\*(Pr\\*s\\*;\\*(Pp\\*s\\*;\\*(Pt\\*s\\*;\\*(Pl\\*s\\*;\\*(Pp\\*s\\*$\\*v
@@ -4097,8 +4128,11 @@ However long, the technical manuals have problems:
 DEC's manuals did not provide a comprehensive comparison of the features
 in different model.
 .IP
-Peter Sichel's \fIHost Interface Functions Checklist\fP
-spreadsheet is useful for noting
+.\" https://invisible-island.net/xterm/ctlseqs/dec_term_function_checklist.pdf
+\fIHost Interface Functions Checklist\fP
+by Peter Sichel (January 12, 1994)
+is helpful.
+This spreadsheet is useful for noting
 which model introduced a given feature (although there are a few apparent
 errors such as the DECRQSS feature cited for VT320
 whereas the technical manual omits it).
