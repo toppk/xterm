@@ -1,7 +1,7 @@
-/* $XTermId: charproc.c,v 1.1981 2023/10/22 10:26:53 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2011 2024/01/02 00:08:54 tom Exp $ */
 
 /*
- * Copyright 1999-2022,2023 by Thomas E. Dickey
+ * Copyright 1999-2023,2024 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -1266,7 +1266,7 @@ resetCharsets(TScreen *screen)
     initCharset(screen, 1, nrc_ASCII);
     initCharset(screen, 2, nrc_ASCII);
     initCharset(screen, 3, nrc_ASCII);
-    initCharset(screen, 4, dft_upss);
+    initCharset(screen, 4, dft_upss);	/* gsets_upss */
 
     screen->curgl = 0;		/* G0 => GL.            */
     screen->curgr = 2;		/* G2 => GR.            */
@@ -1446,16 +1446,19 @@ static const struct {
 	,DATA(csi_star_table)
 	,DATA(csi_dec_dollar_table)
 #endif
+#if OPT_VT52_MODE
+	,DATA(vt52_table)
+	,DATA(vt52_esc_table)
+	,DATA(vt52_ignore_table)
+#endif
+#if OPT_VT525_COLORS
+	,DATA(csi_comma_table)
+#endif
 #if OPT_WIDE_CHARS
 	,DATA(esc_pct_table)
 	,DATA(scs_amp_table)
 	,DATA(scs_pct_table)
 	,DATA(scs_2qt_table)
-#endif
-#if OPT_VT52_MODE
-	,DATA(vt52_table)
-	,DATA(vt52_esc_table)
-	,DATA(vt52_ignore_table)
 #endif
 #if OPT_XTERM_SGR
 	,DATA(csi_hash_table)
@@ -1513,6 +1516,10 @@ check_tables(void)
 	}
 	/*
 	 * All of the tables should have their GL/GR parts encoded the same.
+	 *
+	 * Originally reported by Paul Williams (patch #171), this is a
+	 * standard feature of DEC's terminals, documented in DEC 070 section
+	 * 3.5.4.5 "GR Graphic Characters Within Control Strings".
 	 */
 	for (ch = 32; ch < 127; ++ch) {
 	    PARSE_T st_l = table[ch];
@@ -1572,6 +1579,7 @@ check_bitmasks(void)
 	    DATA(DGRP(2), FG_COLOR),
 	    DATA(DGRP(2), PROTECTED),
 	    DATA(DGRP(4), CHARDRAWN),
+	    DATA(DGRP(2), INVISIBLE),
 #if OPT_WIDE_ATTRS
 	    DATA(DGRP(2), ATR_FAINT),
 	    DATA(DGRP(2), ATR_ITALIC),
@@ -1581,7 +1589,6 @@ check_bitmasks(void)
 	    DATA(DGRP(2), ATR_DIRECT_BG),
 #endif
 	    DATA(DMSK(DGRP(2)), SGR_MASK2),
-	    DATA(DGRP(3), INVISIBLE),
 	    DATA(DMSK(DGRP(3)), ATTRIBUTES),
 	    DATA(DGRP(3), REVERSE_VIDEO),
 	    DATA(DGRP(3), WRAPAROUND),
@@ -1787,76 +1794,103 @@ static const struct {
     int min_level;
     int max_level;
     int need_nrc;
+    int sized_96;
 } scs_table[] = {
-    { nrc_ASCII,             0,   'B', 1, 9, 0 },
-    { nrc_British,           0,   'A', 1, 9, 0 },
-    { nrc_DEC_Spec_Graphic,  0,   '0', 1, 9, 0 },
-    { nrc_DEC_Alt_Chars,     0,   '1', 1, 1, 0 },
-    { nrc_DEC_Alt_Graphics,  0,   '2', 1, 1, 0 },
+    { nrc_ASCII,             0,   'B', 1, 9, 0, 0 },
+    { nrc_British,           0,   'A', 1, 9, 0, 0 },
+    { nrc_DEC_Spec_Graphic,  0,   '0', 1, 9, 0, 0 },
+    { nrc_DEC_Alt_Chars,     0,   '1', 1, 1, 0, 0 },
+    { nrc_DEC_Alt_Graphics,  0,   '2', 1, 1, 0, 0 },
     /* VT2xx */
-    { nrc_DEC_Supp,          0,   '<', 2, 2, 0 },
-    { nrc_Dutch,             0,   '4', 2, 9, 1 },
-    { nrc_Finnish,           0,   '5', 2, 9, 1 },
-    { nrc_Finnish2,          0,   'C', 2, 9, 1 },
-    { nrc_French,            0,   'R', 2, 9, 1 },
-    { nrc_French2,           0,   'f', 2, 9, 1 },
-    { nrc_French_Canadian,   0,   'Q', 2, 9, 1 },
-    { nrc_German,            0,   'K', 2, 9, 1 },
-    { nrc_Italian,           0,   'Y', 2, 9, 1 },
-    { nrc_Norwegian_Danish2, 0,   'E', 2, 9, 1 },
-    { nrc_Norwegian_Danish3, 0,   '6', 2, 9, 1 },
-    { nrc_Spanish,           0,   'Z', 2, 9, 1 },
-    { nrc_Swedish,           0,   '7', 2, 9, 1 },
-    { nrc_Swedish2,          0,   'H', 2, 9, 1 },
-    { nrc_Swiss,             0,   '=', 2, 9, 1 },
+    { nrc_DEC_Supp,          0,   '<', 2, 2, 0, 0 },
+    { nrc_Dutch,             0,   '4', 2, 9, 1, 0 },
+    { nrc_Finnish,           0,   '5', 2, 9, 1, 0 },
+    { nrc_Finnish2,          0,   'C', 2, 9, 1, 0 },
+    { nrc_French,            0,   'R', 2, 9, 1, 0 },
+    { nrc_French2,           0,   'f', 2, 9, 1, 0 },
+    { nrc_French_Canadian,   0,   'Q', 2, 9, 1, 0 },
+    { nrc_German,            0,   'K', 2, 9, 1, 0 },
+    { nrc_Italian,           0,   'Y', 2, 9, 1, 0 },
+    { nrc_Norwegian_Danish2, 0,   'E', 2, 9, 1, 0 },
+    { nrc_Norwegian_Danish3, 0,   '6', 2, 9, 1, 0 },
+    { nrc_Spanish,           0,   'Z', 2, 9, 1, 0 },
+    { nrc_Swedish,           0,   '7', 2, 9, 1, 0 },
+    { nrc_Swedish2,          0,   'H', 2, 9, 1, 0 },
+    { nrc_Swiss,             0,   '=', 2, 9, 1, 0 },
     /* VT3xx */
-    { nrc_DEC_UPSS,          0,   '<', 3, 9, 0 },
-    { nrc_British_Latin_1,   0,   'A', 3, 9, 1 },
-    { nrc_DEC_Supp_Graphic,  '%', '5', 3, 9, 0 },
-    { nrc_DEC_Technical,     0,   '>', 3, 9, 0 },
-    { nrc_French_Canadian2,  0,   '9', 3, 9, 1 },
-    { nrc_Norwegian_Danish,  0,   '`', 3, 9, 1 },
-    { nrc_Portugese,         '%', '6', 3, 9, 1 },
-    { nrc_ISO_Latin_1_Supp,  0,   'A', 3, 9, 0 },
+    { nrc_DEC_UPSS,          0,   '<', 3, 9, 0, 1 },
+    { nrc_British_Latin_1,   0,   'A', 3, 9, 1, 0 },
+    { nrc_DEC_Supp_Graphic,  '%', '5', 3, 9, 0, 0 },
+    { nrc_DEC_Technical,     0,   '>', 3, 9, 0, 0 },
+    { nrc_French_Canadian2,  0,   '9', 3, 9, 1, 0 },
+    { nrc_Norwegian_Danish,  0,   '`', 3, 9, 1, 0 },
+    { nrc_Portugese,         '%', '6', 3, 9, 1, 0 },
+    { nrc_ISO_Latin_1_Supp,  0,   'A', 3, 9, 0, 1 },
     /* VT5xx */
-    { nrc_Greek,             '"', '>', 5, 9, 1 },
-    { nrc_Hebrew,            '%', '=', 5, 9, 1 },
-    { nrc_Turkish,	     '%', '2', 5, 9, 1 },
-    { nrc_DEC_Cyrillic,      '&', '4', 5, 9, 0 },
-    { nrc_DEC_Greek_Supp,    '"', '?', 5, 9, 0 },
-    { nrc_DEC_Hebrew_Supp,   '"', '4', 5, 9, 0 },
-    { nrc_DEC_Turkish_Supp,  '%', '0', 5, 9, 0 },
-    { nrc_ISO_Greek_Supp,    0,   'F', 5, 9, 0 },
-    { nrc_ISO_Hebrew_Supp,   0,   'H', 5, 9, 0 },
-    { nrc_ISO_Latin_2_Supp,  0,   'B', 5, 9, 0 },
-    { nrc_ISO_Latin_5_Supp,  0,   'M', 5, 9, 0 },
-    { nrc_ISO_Latin_Cyrillic,0,   'L', 5, 9, 0 },
+    { nrc_Greek,             '"', '>', 5, 9, 1, 0 },
+    { nrc_Hebrew,            '%', '=', 5, 9, 1, 0 },
+    { nrc_Turkish,	     '%', '2', 5, 9, 1, 0 },
+    { nrc_DEC_Cyrillic,      '&', '4', 5, 9, 0, 0 },
+    { nrc_DEC_Greek_Supp,    '"', '?', 5, 9, 0, 0 },
+    { nrc_DEC_Hebrew_Supp,   '"', '4', 5, 9, 0, 0 },
+    { nrc_DEC_Turkish_Supp,  '%', '0', 5, 9, 0, 0 },
+    { nrc_ISO_Greek_Supp,    0,   'F', 5, 9, 0, 1 },
+    { nrc_ISO_Hebrew_Supp,   0,   'H', 5, 9, 0, 1 },
+    { nrc_ISO_Latin_2_Supp,  0,   'B', 5, 9, 0, 1 },
+    { nrc_ISO_Latin_5_Supp,  0,   'M', 5, 9, 0, 1 },
+    { nrc_ISO_Latin_Cyrillic,0,   'L', 5, 9, 0, 1 },
     /* VT5xx (not implemented) */
 #if 0
-    { nrc_Russian,           '&', '5', 5, 9, 1 },
-    { nrc_SCS_NRCS,          '%', '3', 5, 9, 0 },
+    { nrc_Russian,           '&', '5', 5, 9, 1, 0 },
+    { nrc_SCS_NRCS,          '%', '3', 5, 9, 0, 0 },
 #endif
 };
 /* *INDENT-ON* */
 
 #if OPT_DEC_RECTOPS
 static char *
-encode_scs(DECNRCM_codes value)
+encode_scs(TScreen *screen, DECNRCM_codes value, int *psize)
 {
     static char buffer[3];
     Cardinal n;
     char *result = buffer;
+
+#if OPT_WIDE_CHARS
+    if (screen->wide_chars && (screen->utf8_mode || screen->utf8_nrc_mode)) {
+	if (value == nrc_ASCII)
+	    value = nrc_ISO_Latin_1_Supp;
+    }
+#else
+    (void) screen;
+#endif
+
     for (n = 0; n < XtNumber(scs_table); ++n) {
 	if (scs_table[n].result == value) {
 	    if (scs_table[n].prefix)
 		*result++ = (char) scs_table[n].prefix;
 	    if (scs_table[n].suffix)
 		*result++ = (char) scs_table[n].suffix;
+	    *psize = scs_table[n].sized_96;
 	    break;
 	}
     }
     *result = '\0';
     return buffer;
+}
+
+static int
+is_96charset(DECNRCM_codes value)
+{
+    Cardinal n;
+    int result = 0;
+
+    for (n = 0; n < XtNumber(scs_table); ++n) {
+	if (scs_table[n].result == value) {
+	    result = scs_table[n].sized_96 ? 1 : 0;
+	    break;
+	}
+    }
+    return result;
 }
 #endif
 
@@ -1871,7 +1905,7 @@ xtermDecodeSCS(XtermWidget xw, int which, int sgroup, int prefix, int suffix)
     for (n = 0; n < XtNumber(scs_table); ++n) {
 	if (prefix == scs_table[n].prefix
 	    && suffix == scs_table[n].suffix
-	    && sgroup == scs_table[n].min_level
+	    && sgroup <= scs_table[n].min_level
 	    && screen->vtXX_level >= scs_table[n].min_level
 	    && screen->vtXX_level <= scs_table[n].max_level
 	    && (scs_table[n].need_nrc == 0 || (xw->flags & NATIONAL) != 0)) {
@@ -1935,27 +1969,6 @@ subparam_index(int p, int s)
 }
 
 /*
- * Check if the given item in the parameter array has subparameters.
- * If so, return the number of subparameters to use as a loop limit, etc.
- */
-static int
-param_has_subparams(int item)
-{
-    int result = 0;
-    if (parms.has_subparams) {
-	int n = subparam_index(item, 0);
-	if (n >= 0 && parms.is_sub[n]) {
-	    while (++n < nparam && parms.is_sub[n - 1] < parms.is_sub[n]) {
-		result++;
-	    }
-	}
-    }
-    TRACE(("...param_has_subparams(%d) ->%d\n", item, result));
-    return result;
-}
-
-#if OPT_DIRECT_COLOR || OPT_256_COLORS || OPT_88_COLORS || OPT_ISO_COLORS
-/*
  * Given an index into the parameter array, return the corresponding parameter
  * number (starting from zero).
  */
@@ -1966,8 +1979,8 @@ param_number(int item)
     int j, p;
 
     for (j = p = 0; j < nparam; ++j, ++p) {
-	if (p >= item) {
-	    result = j;
+	if (j >= item) {
+	    result = p;
 	    break;
 	}
 	if (parms.is_sub[j]) {
@@ -1981,6 +1994,29 @@ param_number(int item)
     TRACE2(("...param_number(%d) = %d\n", item, result));
     return result;
 }
+
+/*
+ * Check if the given index in the parameter array has subparameters.
+ * If so, return the number of subparameters to use as a loop limit, etc.
+ */
+static int
+param_has_subparams(int item)
+{
+    int result = 0;
+    if (parms.has_subparams) {
+	int p = param_number(item);
+	int n = subparam_index(p, 0);
+	if (n >= 0 && parms.is_sub[n]) {
+	    while (++n < nparam && parms.is_sub[n - 1] < parms.is_sub[n]) {
+		result++;
+	    }
+	}
+    }
+    TRACE(("...param_has_subparams(%d) ->%d\n", item, result));
+    return result;
+}
+
+#if OPT_DIRECT_COLOR || OPT_256_COLORS || OPT_88_COLORS || OPT_ISO_COLORS
 
 static int
 get_subparam(int p, int s)
@@ -3718,8 +3754,8 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		 * response, but there's no control sequence that modifies
 		 * this.  We set it via a resource.
 		 */
-		if (screen->terminal_id < 200) {
-		    switch (screen->terminal_id) {
+		if (screen->display_da1 < 200) {
+		    switch (screen->display_da1) {
 		    case 132:
 			reply.a_param[count++] = 4;	/* VT132 */
 #if OPT_REGIS_GRAPHICS
@@ -3755,7 +3791,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    }
 		} else {
 		    reply.a_param[count++] = (ParmType) (60
-							 + screen->terminal_id
+							 + screen->display_da1
 							 / 100);
 		    reply.a_param[count++] = 1;		/* 132-columns */
 		    reply.a_param[count++] = 2;		/* printer */
@@ -3777,7 +3813,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    reply.a_param[count++] = 9;		/* national replacement charsets */
 		    reply.a_param[count++] = 15;	/* technical characters */
 		    reply.a_param[count++] = 16;	/* locator port */
-		    if (screen->terminal_id >= 400) {
+		    if (screen->display_da1 >= 400) {
 			reply.a_param[count++] = 17;	/* terminal state interrogation */
 			reply.a_param[count++] = 18;	/* windowing extension */
 			reply.a_param[count++] = 21;	/* horizontal scrolling */
@@ -4249,8 +4285,6 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    }
 		}
 		break;
-	    case 53:		/* according to existing xterm handling */
-		/* FALLTHRU */
 	    case 55:		/* according to the VT330/VT340 Text Programming Manual */
 		TRACE(("...request locator status\n"));
 		if (sp->private_function
@@ -5374,10 +5408,15 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    reply.a_param[count++] = screen->curgl;
 		    reply.a_param[count++] = screen->curgr;
 		    reply_char(count, ';');
-		    reply_char(count, 0x4f);	/* assert all 96's */
+		    value = 0x40;
+		    for (item = 0; item < NUM_GSETS; ++item) {
+			value |= (is_96charset(screen->gsets[item]) << item);
+		    }
+		    reply_char(count, value);	/* encoded charset sizes */
 		    reply_char(count, ';');
 		    for (item = 0; item < NUM_GSETS; ++item) {
-			char *temp = encode_scs(screen->gsets[item]);
+			int ps;
+			char *temp = encode_scs(screen, screen->gsets[item], &ps);
 			while (*temp != '\0') {
 			    reply_char(count, *temp++);
 			}
@@ -5396,11 +5435,10 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    for (item = 0; item < MAX_TABS; ++item) {
 			if (count + 1 >= NPARAM)
 			    break;
-			if (TabIsSet(xw->tabs, item)) {
-			    reply.a_param[count++] = (ParmType) (item + 1);
-			}
 			if (item > screen->max_col)
 			    break;
+			if (TabIsSet(xw->tabs, item))
+			    reply.a_param[count++] = (ParmType) (item + 1);
 		    }
 		    reply.a_nparam = (ParmType) count;
 		    unparseseq(xw, &reply);
@@ -5413,18 +5451,16 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	case CASE_DECRQUPSS:
 	    TRACE(("CASE_DECRQUPSS\n"));
 	    if (screen->vtXX_level >= 3) {
-		Bool dft_upss = (screen->gsets[4] == DFT_UPSS);
+		int psize = 0;
+		char *encoded = encode_scs(screen, screen->gsets_upss, &psize);
 		init_reply(ANSI_DCS);
 		count = 0;
-		reply_char(count, dft_upss ? '0' : '1');
+		reply_char(count, psize ? '1' : '0');
 		reply_char(count, '!');
 		reply_char(count, 'u');
-		if (dft_upss) {
-		    reply_char(count, '%');
-		    reply_char(count, '5');
-		} else {
-		    reply_char(count, 'A');
-		}
+		reply_char(count, *encoded++);
+		if (*encoded)
+		    reply_char(count, *encoded);
 		reply.a_nparam = (ParmType) count;
 		unparseseq(xw, &reply);
 	    }
@@ -5447,6 +5483,21 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    /* csi ? dollar ($) */
 	    sp->parsestate = csi_dec_dollar_table;
 	    break;
+
+	case CASE_DECST8C:
+	    TRACE(("CASE_DECST8C\n"));
+	    if (screen->vtXX_level >= 5
+		&& (GetParam(0) == 5 || GetParam(0) <= 0)) {
+		TabZonk(xw->tabs);
+		for (count = 0; count < MAX_TABS; ++count) {
+		    item = (count + 1) * 8;
+		    if (item > screen->max_col)
+			break;
+		    TabSet(xw->tabs, item);
+		}
+	    }
+	    ResetState(sp);
+	    break;
 #else
 	case CASE_CSI_DOLLAR_STATE:
 	    /* csi dollar ($) */
@@ -5462,7 +5513,107 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    /* csi ? dollar ($) */
 	    sp->parsestate = eigtable;
 	    break;
+
+	case CASE_DECST8C:
+	    /* csi ? 5 W */
+	    ResetState(sp);
+	    break;
 #endif /* OPT_DEC_RECTOPS */
+
+#if OPT_VT525_COLORS
+	case CASE_CSI_COMMA_STATE:
+	    TRACE(("CASE_CSI_COMMA_STATE\n"));
+	    /* csi comma (,) */
+	    if (screen->vtXX_level >= 5)
+		sp->parsestate = csi_comma_table;
+	    else
+		sp->parsestate = eigtable;
+	    break;
+
+	case CASE_DECAC:
+	    TRACE(("CASE_DECAC\n"));
+#if OPT_ISO_COLORS
+	    if (screen->terminal_id >= 525) {
+		int fg, bg;
+
+		switch (GetParam(0)) {
+		case 1:
+		    fg = GetParam(1);
+		    bg = GetParam(2);
+		    if (fg >= 0 && fg < 16 && bg >= 0 && bg < 16) {
+			Boolean repaint = False;
+
+			if (AssignFgColor(xw,
+					  GET_COLOR_RES(xw, screen->Acolors[fg])))
+			    repaint = True;
+			if (AssignBgColor(xw,
+					  GET_COLOR_RES(xw, screen->Acolors[bg])))
+			    repaint = True;
+			if (repaint)
+			    xtermRepaint(xw);
+			screen->assigned_fg = fg;
+			screen->assigned_bg = bg;
+		    }
+		    break;
+		case 2:
+		    /* window frames: not implemented */
+		    break;
+		}
+	    }
+#endif
+	    ResetState(sp);
+	    break;
+
+	case CASE_DECATC:
+#if OPT_ISO_COLORS
+	    TRACE(("CASE_DECATC\n"));
+	    if (screen->terminal_id >= 525) {
+		int ps = GetParam(0);
+		int fg = GetParam(1);
+		int bg = GetParam(2);
+		if (ps >= 0 && ps < 16
+		    && fg >= 0 && fg < 16
+		    && bg >= 0 && bg < 16) {
+		    screen->alt_colors[ps].fg = fg;
+		    screen->alt_colors[ps].bg = bg;
+		}
+	    }
+#endif
+	    ResetState(sp);
+	    break;
+
+	case CASE_DECTID:
+	    TRACE(("CASE_DECTID\n"));
+	    switch (GetParam(0)) {
+	    case 0:
+		screen->display_da1 = 100;
+		break;
+	    case 1:
+		screen->display_da1 = 101;
+		break;
+	    case 2:
+		screen->display_da1 = 102;
+		break;
+	    case 5:
+		screen->display_da1 = 220;
+		break;
+	    case 7:
+		screen->display_da1 = 320;
+		break;
+	    case 9:
+		screen->display_da1 = 420;
+		break;
+	    case 10:
+		screen->display_da1 = 520;
+		break;
+	    }
+	    ResetState(sp);
+	    break;
+#else
+	case CASE_CSI_COMMA_STATE:
+	    sp->parsestate = eigtable;
+	    break;
+#endif
 
 	case CASE_DECSASD:
 #if OPT_STATUS_LINE
@@ -6514,15 +6665,20 @@ dotext(XtermWidget xw,
     Cardinal offset;
     int rmargin = ScrnRightMargin(xw);
 
+    xw->work.write_text = buf;
+#if OPT_DEC_RECTOPS
+    xw->work.write_sums = NULL;
+#endif
 #if OPT_WIDE_CHARS
     if (screen->vt100_graphics)
 #endif
     {
 	DECNRCM_codes rightset = screen->gsets[(int) (screen->curgr)];
-	if ((charset != nrc_ASCII
-	     || rightset != nrc_ASCII)
-	    && !(len = (Cardinal) xtermCharSetOut(xw, buf, buf + len, charset)))
-	    return;
+	if (charset != nrc_ASCII || rightset != nrc_ASCII) {
+	    len = xtermCharSetOut(xw, len, charset);
+	    if (len == 0)
+		return;
+	}
     }
 
     if_OPT_XMC_GLITCH(screen, {
@@ -6662,7 +6818,7 @@ dotext(XtermWidget xw,
 	    }
 
 	    if (chars_chomped != 0 && next_col <= last_col) {
-		WriteText(xw, buf + offset, chars_chomped);
+		WriteText(xw, offset, chars_chomped);
 	    } else if (!did_wrap
 		       && len > 0
 		       && (xw->flags & WRAPAROUND)
@@ -6708,7 +6864,7 @@ dotext(XtermWidget xw,
 	}
 	next_col = screen->cur_col + this_col;
 
-	WriteText(xw, buf + offset, (unsigned) this_col);
+	WriteText(xw, offset, (unsigned) this_col);
 
 	/*
 	 * The call to WriteText updates screen->cur_col.
@@ -7482,6 +7638,35 @@ dpmodes(XtermWidget xw, BitFunc func)
 	    }
 	    break;
 #endif
+	case srm_DECARSM:	/* ignore */
+	case srm_DECATCBM:	/* ignore */
+	case srm_DECATCUM:	/* ignore */
+	case srm_DECBBSM:	/* ignore */
+	case srm_DECCAAM:	/* ignore */
+	case srm_DECCANSM:	/* ignore */
+	case srm_DECCAPSLK:	/* ignore */
+	case srm_DECCRTSM:	/* ignore */
+	case srm_DECECM:	/* ignore */
+	case srm_DECFWM:	/* ignore */
+	case srm_DECHDPXM:	/* ignore */
+	case srm_DECHEM:	/* ignore */
+	case srm_DECHCCM:	/* ignore */
+	case srm_DECHWUM:	/* ignore */
+	case srm_DECIPEM:	/* ignore */
+	case srm_DECKBUM:	/* ignore */
+	case srm_DECKLHIM:	/* ignore */
+	case srm_DECKPM:	/* ignore */
+	case srm_DECRLM:	/* ignore */
+	case srm_DECMCM:	/* ignore */
+	case srm_DECNAKB:	/* ignore */
+	case srm_DECNULM:	/* ignore */
+	case srm_DECNUMLK:	/* ignore */
+	case srm_DECOSCNM:	/* ignore */
+	case srm_DECPCCM:	/* ignore */
+	case srm_DECRLCM:	/* ignore */
+	case srm_DECRPL:	/* ignore */
+	case srm_DECVCCM:	/* ignore */
+	case srm_DECXRLM:	/* ignore */
 	default:
 	    TRACE(("DATA_ERROR: unknown private code %d\n", code));
 	    break;
@@ -7781,6 +7966,37 @@ savemodes(XtermWidget xw)
 	    DoSM(DP_SIXEL_SCROLLS_RIGHT, screen->sixel_scrolls_right);
 	    break;
 #endif
+	case srm_DECARSM:	/* ignore */
+	case srm_DECATCBM:	/* ignore */
+	case srm_DECATCUM:	/* ignore */
+	case srm_DECBBSM:	/* ignore */
+	case srm_DECCAAM:	/* ignore */
+	case srm_DECCANSM:	/* ignore */
+	case srm_DECCAPSLK:	/* ignore */
+	case srm_DECCRTSM:	/* ignore */
+	case srm_DECECM:	/* ignore */
+	case srm_DECFWM:	/* ignore */
+	case srm_DECHCCM:	/* ignore */
+	case srm_DECHDPXM:	/* ignore */
+	case srm_DECHEM:	/* ignore */
+	case srm_DECHWUM:	/* ignore */
+	case srm_DECIPEM:	/* ignore */
+	case srm_DECKBUM:	/* ignore */
+	case srm_DECKLHIM:	/* ignore */
+	case srm_DECKPM:	/* ignore */
+	case srm_DECRLM:	/* ignore */
+	case srm_DECMCM:	/* ignore */
+	case srm_DECNAKB:	/* ignore */
+	case srm_DECNULM:	/* ignore */
+	case srm_DECNUMLK:	/* ignore */
+	case srm_DECOSCNM:	/* ignore */
+	case srm_DECPCCM:	/* ignore */
+	case srm_DECRLCM:	/* ignore */
+	case srm_DECRPL:	/* ignore */
+	case srm_DECVCCM:	/* ignore */
+	case srm_DECXRLM:	/* ignore */
+	default:
+	    break;
 	}
     }
 }
@@ -8171,6 +8387,37 @@ restoremodes(XtermWidget xw)
 		   BtoS(screen->sixel_scrolls_right)));
 	    break;
 #endif
+	case srm_DECARSM:	/* ignore */
+	case srm_DECATCBM:	/* ignore */
+	case srm_DECATCUM:	/* ignore */
+	case srm_DECBBSM:	/* ignore */
+	case srm_DECCAAM:	/* ignore */
+	case srm_DECCANSM:	/* ignore */
+	case srm_DECCAPSLK:	/* ignore */
+	case srm_DECCRTSM:	/* ignore */
+	case srm_DECECM:	/* ignore */
+	case srm_DECFWM:	/* ignore */
+	case srm_DECHCCM:	/* ignore */
+	case srm_DECHDPXM:	/* ignore */
+	case srm_DECHEM:	/* ignore */
+	case srm_DECHWUM:	/* ignore */
+	case srm_DECIPEM:	/* ignore */
+	case srm_DECKBUM:	/* ignore */
+	case srm_DECKLHIM:	/* ignore */
+	case srm_DECKPM:	/* ignore */
+	case srm_DECRLM:	/* ignore */
+	case srm_DECMCM:	/* ignore */
+	case srm_DECNAKB:	/* ignore */
+	case srm_DECNULM:	/* ignore */
+	case srm_DECNUMLK:	/* ignore */
+	case srm_DECOSCNM:	/* ignore */
+	case srm_DECPCCM:	/* ignore */
+	case srm_DECRLCM:	/* ignore */
+	case srm_DECRPL:	/* ignore */
+	case srm_DECVCCM:	/* ignore */
+	case srm_DECXRLM:	/* ignore */
+	default:
+	    break;
 	}
     }
 }
@@ -8571,11 +8818,20 @@ window_ops(XtermWidget xw)
 	}
 	break;
 
+#define WhichTitle(n) \
+	((n) == 0 \
+	 ? "window/icon titles" \
+	 : ((n) == 1 \
+	    ? "icon title" \
+	    : ((n) == 2 \
+	       ? "window title" \
+	       : "no titles")))
+
     case ewPushTitle:		/* save the window's title(s) on stack */
 	if (AllowWindowOps(xw, ewPushTitle)) {
 	    SaveTitle item;
 
-	    TRACE(("...push title onto stack\n"));
+	    TRACE(("...push %s onto stack\n", WhichTitle(zero_if_default(1))));
 	    memset(&item, 0, sizeof(item));
 	    switch (zero_if_default(1)) {
 	    case 0:
@@ -8597,10 +8853,12 @@ window_ops(XtermWidget xw)
 	if (AllowWindowOps(xw, ewPopTitle)) {
 	    SaveTitle item;
 
-	    TRACE(("...%s title off stack\n",
+	    TRACE(("...%s %s off stack\n",
 		   (zero_if_default(2)
 		    ? "get"
-		    : "pop")));
+		    : "pop"),
+		   WhichTitle(zero_if_default(1))));
+
 	    if (xtermPopTitle(screen, zero_if_default(2), &item)) {
 		switch (zero_if_default(1)) {
 		case 0:
@@ -9337,7 +9595,7 @@ repairColors(XtermWidget target)
 	screen->Tcolors[TEXT_BG].resource = x_strdup(XtDefaultBackground);
 	if (screen->Tcolors[TEXT_FG].resource == 0 ||
 	    screen->Tcolors[TEXT_BG].resource == 0) {
-	    Exit(1);
+	    Exit(ERROR_MISC);
 	}
 	screen->Tcolors[TEXT_FG].value = target->dft_foreground;
 	screen->Tcolors[TEXT_BG].value = target->dft_background;
@@ -10238,6 +10496,7 @@ VTInitialize(Widget wrequest,
 
     init_Sres(screen.term_id);
     screen->terminal_id = decodeTerminalID(TScreenOf(request)->term_id);
+    screen->display_da1 = screen->terminal_id;
     /*
      * (1) If a known terminal model, and not a graphical terminal, preserve
      *     the terminal id.
@@ -10270,6 +10529,7 @@ VTInitialize(Widget wrequest,
 	    break;
 #endif
 	screen->terminal_id = limitedTerminalID(screen->terminal_id);
+	screen->display_da1 = screen->terminal_id;
 	break;
     }
     TRACE(("term_id '%s' -> terminal_id %d\n",
@@ -10618,6 +10878,21 @@ VTInitialize(Widget wrequest,
 #endif
 #if OPT_WIDE_ATTRS && OPT_SGR2_HASH
     init_Bres(screen.faint_relative);
+#endif
+
+#if OPT_VT525_COLORS
+    screen->assigned_fg = 7;
+    screen->assigned_bg = 0;
+#if MIN_ANSI_COLORS >= 16
+    /*
+     * VT520-RM does not define the initial palette, but this is preferable
+     * to black-on-black.
+     */
+    for (i = 0; i < 16; i++) {
+	screen->alt_colors[i].fg = screen->assigned_fg;
+	screen->alt_colors[i].bg = screen->assigned_bg;
+    }
+#endif
 #endif
 
     TRACE(("...will fake resources for color%d to color%d\n",
@@ -11595,7 +11870,7 @@ getProperty(Display *dpy,
 
     TRACE(("getProperty %s(%s)\n", prop_name,
 	   req_type ? TraceAtomName(dpy, req_type) : "?"));
-    property = XInternAtom(dpy, prop_name, False);
+    property = CachedInternAtom(dpy, prop_name);
 
     if (!xtermGetWinProp(dpy,
 			 w,
@@ -11698,7 +11973,7 @@ discount_frame_extents(XtermWidget xw, int *high, int *wide)
     TScreen *screen = TScreenOf(xw);
     Display *dpy = screen->display;
 
-    Atom atom_supported = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
+    Atom atom_supported = CachedInternAtom(dpy, "_NET_FRAME_EXTENTS");
     Atom actual_type;
     int actual_format;
     long long_offset = 0;
@@ -11895,7 +12170,7 @@ VTRealize(Widget w,
     /* really screwed if we couldn't open default font */
     if (!GetNormalFont(screen, fNorm)->fs) {
 	xtermWarning("unable to locate a suitable font\n");
-	Exit(1);
+	Exit(ERROR_MISC);
     }
 #if OPT_WIDE_CHARS
     if (screen->utf8_mode) {
@@ -12017,7 +12292,7 @@ VTRealize(Widget w,
     TRACE(("%s@%d -- ", __FILE__, __LINE__));
     TRACE_WM_HINTS(xw);
 
-    if ((pid_atom = XInternAtom(XtDisplay(xw), "_NET_WM_PID", False)) != None) {
+    if ((pid_atom = CachedInternAtom(XtDisplay(xw), "_NET_WM_PID")) != None) {
 	/* XChangeProperty format 32 really is "long" */
 	unsigned long pid_l = (unsigned long) getpid();
 	TRACE(("Setting _NET_WM_PID property to %lu\n", pid_l));

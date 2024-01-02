@@ -1,6 +1,6 @@
 .\"#! troff -ms $1		-*- Nroff -*-
 .\" "XTerm Control Sequences" document
-.\" $XTermId: ctlseqs.ms,v 1.695 2023/10/14 10:24:47 tom Exp $
+.\" $XTermId: ctlseqs.ms,v 1.705 2023/12/31 17:11:29 tom Exp $
 .\"
 .\"
 .\" Copyright 1996-2022,2023 by Thomas E. Dickey
@@ -69,8 +69,8 @@
 .\"
 .ds XT XTerm
 .ds xt xterm
-.ds LF Patch #387
-.ds RF 2023/10/14
+.ds LF Patch #389
+.ds RF 2023/12/31
 .\"
 .if n .pl 9999v		\" no page breaks in nroff
 .ND
@@ -136,7 +136,7 @@
 .el   .ds `` ""
 .ie t .ds '' ''
 .el   .ds '' ""
-.ie t .ds AQ \(aq
+.ie \n(.g .ds AQ \(aq
 .el   .ds AQ '
 .\}",
 .
@@ -218,6 +218,7 @@
 .[] $ $
 .[] # #
 .[] % %
+.[] & &
 .[] (( (
 .[] ) )
 .[] * *
@@ -317,6 +318,7 @@
 .ds Pc \fIP\v'.3m'\h'-.2m'\s-2c\s0\v'-.3m'\fP
 .ds Pd \fIP\v'.3m'\h'-.2m'\s-2d\s0\v'-.3m'\fP
 .ds Pe \fIP\v'.3m'\h'-.2m'\s-2e\s0\v'-.3m'\fP
+.ds Pf \fIP\v'.3m'\h'-.2m'\s-2f\s0\v'-.3m'\fP
 .ds Pg \fIP\v'.3m'\h'-.2m'\s-2g\s0\v'-.3m'\fP
 .ds Ph \fIP\v'.3m'\h'-.2m'\s-2h\s0\v'-.3m'\fP
 .ds Pi \fIP\v'.3m'\h'-.2m'\s-2i\s0\v'-.3m'\fP
@@ -878,10 +880,28 @@ The key codes correspond to the DEC function-key codes (e.g., F6=17).
 .
 .iP
 .IP \\*(Dc\\*(Ps\\*!\\*u\\*(Pt\\*s\\*(ST
-Assigning User-Preferred Supplemental Sets (DECAUPSS), VT320.
+Assigning User-Preferred Supplemental Sets (DECAUPSS), VT320, VT510.
 \fI\*(XT\fP ignores this in UTF-8 mode.
+.sp 0.3
+VT320 provides these:
   \*(Dc\*0\*!\*u\*%\*5\*(ST	\(-> DEC Supplemental Graphic
   \*(Dc\*1\*!\*u\*A\*(ST	\(-> ISO Latin-1 supplemental
+.sp 0.3
+VT510 adds these:
+  \*(Dc\*0\*!\*u\*(Dq\*?\*(ST	\(-> DEC Greek
+  \*(Dc\*0\*!\*u\*(Dq\*4\*(ST	\(-> DEC Hebrew
+  \*(Dc\*0\*!\*u\*%\*0\*(ST	\(-> DEC Turkish
+  \*(Dc\*0\*!\*u\*&\*4\*(ST	\(-> DEC Cyrillic
+  \*(Dc\*0\*!\*u\*(cB\*(ST	\(-> ISO Latin-2 Supplemental
+  \*(Dc\*0\*!\*u\*F\*(ST	\(-> ISO Greek Supplemental
+  \*(Dc\*0\*!\*u\*H\*(ST	\(-> ISO Hebrew Supplemental
+  \*(Dc\*0\*!\*u\*M\*(ST	\(-> ISO Latin-5 Supplemental
+  \*(Dc\*0\*!\*u\*L\*(ST	\(-> ISO Latin-Cyrillic
+.sp 0.3
+VT520 accepts a few others (undocumented); xterm adds these:
+  \*(Dc\*0\*!\*u\*(cB\*(ST	\(-> United States (USASCII).
+  \*(Dc\*0\*!\*u\*0\*(ST	\(-> DEC Special Character and Line Drawing Set.
+  \*(Dc\*0\*!\*u\*>\*(ST	\(-> DEC Technical.
 .
 .iP
 .IP \\*(Dc\\*$\\*q\\*(Pt\\*s\\*(ST
@@ -900,6 +920,9 @@ The string following the \*(``q\*('' is one of the following:
   \*$\*~	\(-> DECSSDT
   \**\*x	\(-> DECSACE
   \**\*|	\(-> DECSNLS
+  \*,\*|	\(-> DECAC (VT525 only)
+  \*,\*}	\(-> DECATC (VT525 only)
+  \*>\*(Pm\*s\*m \(-> XTQMODKEYS (xterm)
 .br
 \fI\*(xt\fP responds with
 \*(Dc\*1\*$\*r\*(Pt\*s\*(ST
@@ -1211,6 +1234,9 @@ by compiling a different default for the title modes into \fI\*(xt\fP.
   \*(Ps = \*3 \(-> Do not query window/icon labels using UTF-8.
 .iP
 (See discussion of \fBTitle Modes\fP).
+.iP
+.IP \\*(Cs\\*?\\*5\\*W
+Reset tab stops to start with column 9, every 8 columns (DECST8C), VT510.
 .
 .iP
 .IP \\*(Cs\\*(Ps\\*s\\*(XX
@@ -1898,10 +1924,6 @@ The response is
 The last two parameters apply to VT300 & up (keyboard ready) and
 VT400 & up (LK01) respectively.
 .iP
-  \*(Ps = \*5\*3 \(-> Report Locator status.
-The response is
-\*(Cs\*?\*5\*3\*n Locator available, if compiled-in, or
-\*(Cs\*?\*5\*0\*n No Locator, if not.
   \*(Ps = \*5\*5 \(-> Report Locator status.
 The response is
 \*(Cs\*?\*5\*3\*n Locator available, if compiled-in, or
@@ -2240,10 +2262,8 @@ Restore cursor (SCORC, also ANSI.SYS).
 .
 .iP
 .IP \\*(Cs\\*&\\*u
-User-Preferred Supplemental Set (DECRQUPSS), VT320.
-Response is DECAUPSS:
-  \*(Dc\*0\*!\*u\*%\*5\*(ST	\(-> DEC Supplemental Graphic
-  \*(Dc\*1\*!\*u\*A\*(ST	\(-> ISO Latin-1 supplemental
+User-Preferred Supplemental Set (DECRQUPSS), VT320, VT510.
+Response is DECAUPSS.
 .
 .iP
 .IP \\*(Cs\\*(Ps\\*s\\*(Sp\\*u
@@ -2347,7 +2367,6 @@ The bits of \*(Ps modify the calculation of the checksum returned by DECRQCRA:
   \*2 \(-> do not omit checksum for blanks.
   \*3 \(-> omit checksum for cells not explicitly initialized.
   \*4 \(-> do not mask cell value to 8 bits or ignore combining characters.
-  \*5 \(-> do not mask cell value to 7 bits.
 .
 .iP
 .IP \\*(Cs\\*(Pi\\*s\\*;\\*(Pg\\*s\\*;\\*(Pt\\*s\\*;\\*(Pl\\*s\\*;\\*(Pb\\*s\\*;\\*(Pr\\*s\\**\\*y
@@ -2489,6 +2508,45 @@ Select number of lines per screen (DECSNLS), VT420 and up.
 Pop video attributes from stack (XTPOPSGR), \fI\*(xt\fP.
 Popping restores the video-attributes which were saved using XTPUSHSGR
 to their previous state.
+.iP
+.IP  \\*(Cs\\*(Ps\\*;\\*(Pf\\*;\\*(Pb\\*,\\*|
+Assign Color (DECAC), VT525 only.
+  \*(Ps selects the color item
+  \*(Pf is the foreground color index 0..15
+  \*(Pb is the background color index 0..15
+.IP
+Color items:
+  \*(Ps = \*1 \(-> normal text
+  \*(Ps = \*2 \(-> window frame
+.IP
+\fI\*(xt\fP uses the SGR color palette with DECAC color item 1 to
+update the VT100 window colors,
+like \*(Os \*1\*0 and \*1\*1.
+.iP
+.IP \\*(Cs\\*(Ps\\*;\\*(Pf\\*;\\*(Pb\\*,\\*}
+Alternate Text Color (DECATC), VT525 only.
+This feature specifies the colors to use when \%DECSTGLT is selected to 1 or 2.
+  \*(Ps selects attribute combinations
+  \*(Pf is the foreground color index 0..15
+  \*(Pb is the background color index 0..15
+.IP
+Attribute combinations:
+  \*(Ps = \*0 \(-> normal text
+  \*(Ps = \*1 \(-> bold
+  \*(Ps = \*2 \(-> reverse
+  \*(Ps = \*3 \(-> underline
+  \*(Ps = \*4 \(-> blink
+  \*(Ps = \*5 \(-> bold reverse
+  \*(Ps = \*6 \(-> bold underline
+  \*(Ps = \*7 \(-> bold blink
+  \*(Ps = \*8 \(-> reverse underline
+  \*(Ps = \*9 \(-> reverse blink
+  \*(Ps = \*10 \(-> bold underline blink
+  \*(Ps = \*11 \(-> bold reverse underline
+  \*(Ps = \*12 \(-> bold reverse blink
+  \*(Ps = \*13 \(-> bold underline blink
+  \*(Ps = \*14 \(-> reverse underline blink
+  \*(Ps = \*15 \(-> bold reverse underline blink
 .
 .iP
 .IP \\*(Cs\\*(Ps\\*s\\*(qu\\*}
@@ -4462,7 +4520,7 @@ Here are the relevant standards:
 .\" https://nvlpubs.nist.gov/nistpubs/Legacy/FIPS/fipspub86.pdf
 \fIAdditional Controls for Use with American National Standard Code for Information Interchange, ANSI X3.64-1979\fP
 .br
-FIPS Publication 86. July 18, 1979.
+FIPS Publication 86.\ July 18, 1979.
 .br
 American National Standards Institute, Inc.
 .bP
