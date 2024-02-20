@@ -20,8 +20,8 @@
 
                              Thomas Dickey
                       XFree86 Project (1996-2006)
-                    invisible-island.net (2006-2023)
-               updated for XTerm Patch #389 (2023/12/31)
+                    invisible-island.net (2006-2024)
+               updated for XTerm Patch #390 (2024/02/19)
 
 
 
@@ -425,11 +425,11 @@ DCS Ps! u Pt ST
             DCS 0 ! u " 4 ST  -> DEC Hebrew
             DCS 0 ! u % 0 ST  -> DEC Turkish
             DCS 0 ! u & 4 ST  -> DEC Cyrillic
-            DCS 0 ! u B ST    -> ISO Latin-2 Supplemental
-            DCS 0 ! u F ST    -> ISO Greek Supplemental
-            DCS 0 ! u H ST    -> ISO Hebrew Supplemental
-            DCS 0 ! u M ST    -> ISO Latin-5 Supplemental
-            DCS 0 ! u L ST    -> ISO Latin-Cyrillic
+            DCS 1 ! u B ST    -> ISO Latin-2 Supplemental
+            DCS 1 ! u F ST    -> ISO Greek Supplemental
+            DCS 1 ! u H ST    -> ISO Hebrew Supplemental
+            DCS 1 ! u M ST    -> ISO Latin-5 Supplemental
+            DCS 1 ! u L ST    -> ISO Latin-Cyrillic
           VT520 accepts a few others (undocumented); xterm adds these:
             DCS 0 ! u B ST    -> United States (USASCII).
             DCS 0 ! u 0 ST    -> DEC Special Character and Line Drawing
@@ -1391,9 +1391,9 @@ CSI Pm # p
           limitations of C#.
 
 CSI > Ps q
-          Ps = 0  -> Report xterm name and version (XTVERSION).  The
-          response is a DSR sequence identifying the version: DCS > |
-          text ST
+            Ps = 0  -> Report xterm name and version (XTVERSION).
+          The response is a DSR sequence identifying the version:
+            DCS > | text ST
 
 CSI Ps q  Load LEDs (DECLL), VT100.
             Ps = 0  -> Clear all LEDS (default).
@@ -1818,12 +1818,12 @@ CSI Ps; Pf; Pb, }
             Ps = 7  -> bold blink
             Ps = 8  -> reverse underline
             Ps = 9  -> reverse blink
-            Ps = 1 0 -> bold underline blink
-            Ps = 1 1 -> bold reverse underline
-            Ps = 1 2 -> bold reverse blink
-            Ps = 1 3 -> bold underline blink
-            Ps = 1 4 -> reverse underline blink
-            Ps = 1 5 -> bold reverse underline blink
+            Ps = 1 0  -> underline blink
+            Ps = 1 1  -> bold reverse underline
+            Ps = 1 2  -> bold reverse blink
+            Ps = 1 3  -> bold underline blink
+            Ps = 1 4  -> reverse underline blink
+            Ps = 1 5  -> bold reverse underline blink
 
 CSI Ps ' }
           Insert Ps Column(s) (default = 1) (DECIC), VT420 and up.
@@ -3399,7 +3399,7 @@ o   ANSI X3.64-1979 does not list color as a feature of the SGR sequence
         ANSI X3.64-1979, and ECMA-48, Additional Controls for Character-
         Imaging I/O Devices, were developed in parallel, with close
         liaison.  ISO DP 6429, Additional Control Functions for
-        Character-Imaging Devices, was developed as a synthesis of X3.04
+        Character-Imaging Devices, was developed as a synthesis of X3.64
         and ECMA-48.  During this process, some control functions as
         well as additional selective parameters were added.  Except for
         point 1 below, X3.64 is a subset of ISO 6429.  Although the two

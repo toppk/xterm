@@ -1,7 +1,7 @@
-/* $XTermId: main.c,v 1.913 2023/11/24 00:58:37 tom Exp $ */
+/* $XTermId: main.c,v 1.915 2024/01/17 00:19:47 tom Exp $ */
 
 /*
- * Copyright 2002-2022,2023 by Thomas E. Dickey
+ * Copyright 2002-2023,2024 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -3911,13 +3911,18 @@ xtermTrimEnv(void)
 			my_var[dstlen] = '\0';
 			xtermUnsetenv(my_var);
 			free(my_var);
+			/* When removing an entry, check the same slot again. */
+			j--;
 		    }
 		    break;
 		}
 	    } else if (dstlen == srclen &&
 		       !strncmp(environ[j], table[k].name, srclen)) {
-		if (table[k].trim)
+		if (table[k].trim) {
 		    xtermUnsetenv(table[k].name);
+		    /* When removing an entry, check the same slot again. */
+		    j--;
+		}
 		break;
 	    }
 	}

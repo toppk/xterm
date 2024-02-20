@@ -1,7 +1,7 @@
-/* $XTermId: button.c,v 1.657 2023/10/22 18:28:34 tom Exp $ */
+/* $XTermId: button.c,v 1.662 2024/02/14 21:33:20 tom Exp $ */
 
 /*
- * Copyright 1999-2022,2023 by Thomas E. Dickey
+ * Copyright 1999-2023,2024 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -1670,6 +1670,8 @@ DECtoASCII(unsigned ch)
     if (xtermIsDecGraphic(ch)) {
 	ch = CharOf("###########+++++##-##++++|######"[ch]);
 	/*           01234567890123456789012345678901 */
+    } else {
+	ch = '?';		/* DEC Technical has no mapping */
     }
     return ch;
 }
@@ -1715,7 +1717,7 @@ UTF8toLatin1(TScreen *screen, Char *s, unsigned long len, unsigned long *result)
 		AddChar(&buffer, &used, offset, CharOf(value));
 	    } else {
 		unsigned eqv = ucs2dec(screen, value);
-		if (xtermIsDecGraphic(eqv)) {
+		if (xtermIsInternalCs(eqv)) {
 		    AddChar(&buffer, &used, offset, DECtoASCII(eqv));
 		} else {
 		    eqv = AsciiEquivs(value);
@@ -2572,7 +2574,7 @@ removeControls(XtermWidget xw, char *value)
 		if ((n == VMIN || n == VTIME) && !(data.c_lflag & ICANON))
 		    continue;
 		switch (n) {
-		/* POSIX */
+		    /* POSIX */
 		case VEOF:
 		case VEOL:
 		case VERASE:
@@ -2582,7 +2584,7 @@ removeControls(XtermWidget xw, char *value)
 		case VSTART:
 		case VSTOP:
 		case VSUSP:
-		/* system-dependent */
+		    /* system-dependent */
 #ifdef VDISCARD
 		case VDISCARD:
 #endif
@@ -4000,6 +4002,7 @@ do_select_regex(TScreen *screen, CELL *startc, CELL *endc)
 						indexed)) != 0) {
 		    int len = (int) strlen(search);
 		    int col;
+		    int offset;
 		    int best_col = -1;
 		    int best_len = -1;
 
@@ -4008,12 +4011,13 @@ do_select_regex(TScreen *screen, CELL *startc, CELL *endc)
 		    endc->row = 0;
 		    endc->col = 0;
 
-		    for (col = 0; indexed[col] < len; ++col) {
+		    for (col = 0; (offset = indexed[col]) < len; ++col) {
 			if (regexec(&preg,
-				    search + indexed[col],
-				    (size_t) 1, &match, 0) == 0) {
-			    int start_inx = (int) (match.rm_so + indexed[col]);
-			    int finis_inx = (int) (match.rm_eo + indexed[col]);
+				    search + offset,
+				    (size_t) 1, &match,
+				    col ? REG_NOTBOL : 0) == 0) {
+			    int start_inx = (int) (match.rm_so + offset);
+			    int finis_inx = (int) (match.rm_eo + offset);
 			    int start_col = indexToCol(indexed, len, start_inx);
 			    int finis_col = indexToCol(indexed, len, finis_inx);
 
@@ -4040,11 +4044,10 @@ do_select_regex(TScreen *screen, CELL *startc, CELL *endc)
 			       indexed[best_col],
 			       indexed[best_nxt]));
 			TRACE(("matched:%d:%s\n",
-			       indexed[best_nxt] + 1 -
+			       indexed[best_nxt] -
 			       indexed[best_col],
 			       visibleChars((Char *) (search + indexed[best_col]),
-					    (unsigned) (indexed[best_nxt] +
-							1 -
+					    (unsigned) (indexed[best_nxt] -
 							indexed[best_col]))));
 		    }
 		    free(search);
@@ -5163,6 +5166,8 @@ SaveText(TScreen *screen,
 	unsigned c;
 	assert(i < (int) ld->lineSize);
 	c = E2A(ld->charData[i]);
+	if (ld->attribs[i] & INVISIBLE)
+	    continue;
 #if OPT_WIDE_CHARS
 	/* We want to strip out every occurrence of HIDDEN_CHAR AFTER a
 	 * wide character.
