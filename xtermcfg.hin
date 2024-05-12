@@ -1,7 +1,7 @@
-/* $XTermId: xtermcfg.hin,v 1.229 2023/02/27 01:12:57 tom Exp $ */
+/* $XTermId: xtermcfg.hin,v 1.231 2024/05/11 17:26:14 tom Exp $ */
 
 /*
- * Copyright 1997-2022,2023 by Thomas E. Dickey
+ * Copyright 1997-2023,2024 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -65,9 +65,11 @@
 #undef DFT_TERMTYPE		/* AC_ARG_WITH(default-term-type) */
 #undef DISABLE_SETGID		/* CF_ARG_DISABLE(setgid) */
 #undef DISABLE_SETUID		/* CF_ARG_DISABLE(setuid) */
+#undef HAVE_CLOCK_GETTIME	/* CF_FUNC_GETTIME */
 #undef HAVE_ENDUSERSHELL	/* AC_CHECK_FUNCS(endusershell) */
 #undef HAVE_GETHOSTNAME		/* AC_CHECK_FUNCS(gethostname) */
 #undef HAVE_GETLOGIN		/* AC_CHECK_FUNCS(getlogin) */
+#undef HAVE_GETTIMEOFDAY	/* CF_FUNC_GETTIME */
 #undef HAVE_GETUSERSHELL	/* AC_CHECK_FUNCS(getusershell) */
 #undef HAVE_GRANTPT		/* CF_FUNC_GRANTPT */
 #undef HAVE_GRANTPT_PTY_ISATTY	/* CF_FUNC_GRANTPT */
@@ -98,6 +100,7 @@
 #undef HAVE_SCHED_YIELD		/* AC_CHECK_FUNCS(sched_yield) */
 #undef HAVE_SETITIMER		/* CF_SETITIMER */
 #undef HAVE_SETPGID		/* AC_CHECK_FUNCS(setpgid) */
+#undef HAVE_SETSID		/* AC_CHECK_FUNCS(setsid) */
 #undef HAVE_STDINT_H		/* AC_PROG_CC_STDC */
 #undef HAVE_STDLIB_H		/* AC_CHECK_HEADERS(stdlib.h) */
 #undef HAVE_STDNORETURN_H	/* CF_C11_NORETURN */
