@@ -1,4 +1,4 @@
-/* $XTermId: main.c,v 1.918 2024/05/07 20:37:13 tom Exp $ */
+/* $XTermId: main.c,v 1.921 2024/05/22 20:11:43 tom Exp $ */
 
 /*
  * Copyright 2002-2023,2024 by Thomas E. Dickey
@@ -176,10 +176,8 @@ static GCC_NORETURN void HsSysError(int);
 #define USE_SYSV_PGRP
 #define USE_SYSV_SIGNALS
 #define WTMP
-#ifdef __GLIBC__
-#if (__GLIBC__ > 2) || ((__GLIBC__ == 2) && (__GLIBC_MINOR__ >= 1))
+#ifdef HAVE_PTY_H
 #include <pty.h>
-#endif
 #endif
 #endif
 
@@ -3750,7 +3748,7 @@ findValidShell(const char *haystack, const char *needle)
 static int
 ourValidShell(const char *pathname)
 {
-    char *trimmed  = x_strtrim(resource.valid_shells);
+    char *trimmed = x_strtrim(resource.valid_shells);
     int result = findValidShell(trimmed, pathname);
     free(trimmed);
     return result;
@@ -4364,13 +4362,13 @@ spawnXTerm(XtermWidget xw, unsigned line_speed)
 #else
 	    int pgrp = getpid();
 #endif
-	    TRACE_CHILD
+	    TRACE_CHILD;
 
 #ifdef USE_USG_PTYS
 #ifdef HAVE_SETPGID
-		setpgid(0, 0);
+	    setpgid(0, 0);
 #else
-		setpgrp();
+	    setpgrp();
 #endif
 	    unlockpt(screen->respond);
 	    TRACE_GET_TTYSIZE(screen->respond, "after unlockpt");
@@ -5732,7 +5730,7 @@ resize_termcap(XtermWidget xw)
     char *newtc = get_tcap_buffer(xw);
 
 #ifndef USE_SYSV_ENVVARS
-    if (!TEK4014_ACTIVE(xw) && *newtc) {
+    if (!TEK4014_ACTIVE(xw) && newtc != NULL && *newtc) {
 	TScreen *screen = TScreenOf(xw);
 	char *ptr1, *ptr2;
 	size_t i;
@@ -5759,6 +5757,10 @@ resize_termcap(XtermWidget xw)
 	ptr1 += 3;
 	ptr2 += 3;
 	strncpy(newtc, oldtc, i = (size_t) (ptr1 - oldtc));
+	if (i >= TERMCAP_SIZE - 10) {
+	    TRACE(("...insufficient space: %lu\n", (unsigned long) i));
+	    return;
+	}
 	temp = newtc + i;
 	sprintf(temp, "%d", (li_first
 			     ? MaxRows(screen)

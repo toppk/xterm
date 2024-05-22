@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.2018 2024/05/10 23:11:45 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2021 2024/05/21 23:45:22 tom Exp $ */
 
 /*
  * Copyright 1999-2023,2024 by Thomas E. Dickey
@@ -478,6 +478,7 @@ static XtResource xterm_resources[] =
     Bres(XtNmultiScroll, XtCMultiScroll, screen.multiscroll, False),
     Bres(XtNoldXtermFKeys, XtCOldXtermFKeys, screen.old_fkeys, False),
     Bres(XtNpopOnBell, XtCPopOnBell, screen.poponbell, False),
+    Bres(XtNpreferLatin1, XtCPreferLatin1, screen.prefer_latin1, True),
     Bres(XtNprinterAutoClose, XtCPrinterAutoClose, SPS.printer_autoclose, False),
     Bres(XtNprinterExtent, XtCPrinterExtent, SPS.printer_extent, False),
     Bres(XtNprinterFormFeed, XtCPrinterFormFeed, SPS.printer_formfeed, False),
@@ -599,8 +600,10 @@ static XtResource xterm_resources[] =
 #if OPT_BOX_CHARS
     Bres(XtNforceBoxChars, XtCForceBoxChars, screen.force_box_chars, False),
     Bres(XtNforcePackedFont, XtCForcePackedFont, screen.force_packed, True),
-    Bres(XtNshowMissingGlyphs, XtCShowMissingGlyphs, screen.force_all_chars, True),
     Bres(XtNassumeAllChars, XtCAssumeAllChars, screen.assume_all_chars, True),
+#endif
+#if OPT_BOX_CHARS || OPT_WIDE_CHARS
+    Bres(XtNshowMissingGlyphs, XtCShowMissingGlyphs, screen.force_all_chars, True),
 #endif
 
 #if OPT_BROKEN_OSC
@@ -1238,7 +1241,9 @@ restoreCharsets(TScreen *screen, DECNRCM_codes * source)
 void
 resetCharsets(TScreen *screen)
 {
-    int dft_upss = (screen->ansi_level >= 2) ? DFT_UPSS : nrc_ASCII;
+    int dft_upss = ((screen->ansi_level >= 2)
+		    ? PreferredUPSS(screen)
+		    : nrc_ASCII);
 
 #if OPT_WIDE_CHARS
     /*
@@ -1257,7 +1262,7 @@ resetCharsets(TScreen *screen)
     }
 #endif
 
-    TRACE(("resetCharsets\n"));
+    TRACE(("resetCharsets: UPSS=%s\n", visibleScsCode(dft_upss)));
 
     /*
      * The assignments for G2/G3 to ASCII differ from the documented DEC
@@ -3113,6 +3118,20 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 #endif
 
 #if OPT_WIDE_CHARS
+	/*
+	 * If we have a C1 code and the c1_printable flag is not set, simply
+	 * ignore it when it was translated from UTF-8, unless the parse-state
+	 * tells us that a C1 would be legal.
+	 */
+#if OPT_C1_PRINT
+	if (!screen->c1_printable)
+#endif
+	    if (screen->wide_chars
+		&& (c >= 128 && c < 160)) {
+		if (sp->parsestate != ansi_table)
+		    sp->nextstate = CASE_IGNORE;
+	    }
+
 	/*
 	 * If this character is a different width than the last one, put the
 	 * previous text into the buffer and draw it now.
@@ -10399,8 +10418,10 @@ VTInitialize(Widget wrequest,
 #if OPT_BOX_CHARS
     init_Bres(screen.force_box_chars);
     init_Bres(screen.force_packed);
-    init_Bres(screen.force_all_chars);
     init_Bres(screen.assume_all_chars);
+#endif
+#if OPT_BOX_CHARS || OPT_WIDE_CHARS
+    init_Bres(screen.force_all_chars);
 #endif
     init_Bres(screen.free_bold_box);
     init_Bres(screen.allowBoldFonts);
@@ -10588,6 +10609,7 @@ VTInitialize(Widget wrequest,
     wnew->screen.pointer_mode0 = wnew->screen.pointer_mode;
 
     init_Sres(screen.answer_back);
+    init_Bres(screen.prefer_latin1);
 
     wnew->SPS.printer_checked = False;
     init_Sres(SPS.printer_command);

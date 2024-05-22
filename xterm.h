@@ -1,4 +1,4 @@
-/* $XTermId: xterm.h,v 1.945 2024/05/05 20:33:45 tom Exp $ */
+/* $XTermId: xterm.h,v 1.947 2024/05/21 23:33:24 tom Exp $ */
 
 /*
  * Copyright 1999-2023,2024 by Thomas E. Dickey
@@ -209,6 +209,10 @@
 
 #if defined(__linux__) || defined(__GLIBC__) || (defined(SYSV) && (defined(CRAY) || defined(macII) || defined(__hpux) || defined(__osf__) || defined(__sgi))) || !(defined(SYSV) || defined(__QNX__) || defined(VMS) || defined(__INTERIX))
 #define HAVE_INITGROUPS
+#endif
+
+#if defined(__linux__)
+#define HAVE_PTY_H
 #endif
 
 #if !defined(USG) && !defined(__minix)
@@ -615,6 +619,7 @@ extern char **environ;
 #define XtNpointerShape		"pointerShape"
 #define XtNpopOnBell		"popOnBell"
 #define XtNprecompose		"precompose"
+#define XtNpreferLatin1		"preferLatin1"
 #define XtNprintAttributes	"printAttributes"
 #define XtNprintFileImmediate	"printFileImmediate"
 #define XtNprintFileOnXError	"printFileOnXError"
@@ -869,6 +874,7 @@ extern char **environ;
 #define XtCPointerMode		"PointerMode"
 #define XtCPopOnBell		"PopOnBell"
 #define XtCPrecompose		"Precompose"
+#define XtCPreferLatin1		"PreferLatin1"
 #define XtCPrintAttributes	"PrintAttributes"
 #define XtCPrintFileImmediate	"PrintFileImmediate"
 #define XtCPrintFileOnXError	"PrintFileOnXError"
