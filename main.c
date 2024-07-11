@@ -1,4 +1,4 @@
-/* $XTermId: main.c,v 1.921 2024/05/22 20:11:43 tom Exp $ */
+/* $XTermId: main.c,v 1.923 2024/07/09 08:03:49 tom Exp $ */
 
 /*
  * Copyright 2002-2023,2024 by Thomas E. Dickey
@@ -2905,7 +2905,7 @@ main(int argc, char *argv[]ENVP_ARG)
 	resource.title = x_strdup(my_class);
 	for (n = 0; resource.title[n]; ++n) {
 	    if (isalpha(CharOf(resource.title[n])))
-		resource.title[n] = (char) tolower(resource.title[n]);
+		resource.title[n] = (char) tolower(CharOf(resource.title[n]));
 	}
 	TRACE(("setting:\n\ttitle \"%s\"\n", resource.title));
 	XtSetArg(args[0], XtNtitle, resource.title);
@@ -3877,6 +3877,7 @@ xtermTrimEnv(void)
 	TRIM(0, WINDOW),	/* screen */
 	TRIM(0, XCURSOR_PATH),
 	KEEP(0, MC_XDG_OPEN),
+	KEEP(0, TERM_INGRES),
 	TRIM(1, COLORFGBG),
 	TRIM(1, COLORTERM),
 	TRIM(1, GIO_LAUNCHED_),
