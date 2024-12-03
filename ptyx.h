@@ -1,4 +1,4 @@
-/* $XTermId: ptyx.h,v 1.1130 2024/09/30 08:03:20 tom Exp $ */
+/* $XTermId: ptyx.h,v 1.1133 2024/12/01 19:28:23 tom Exp $ */
 
 /*
  * Copyright 1999-2023,2024 by Thomas E. Dickey
@@ -315,7 +315,7 @@ typedef const Char *UString;
 typedef Char *UString;
 #endif
 
-#define IsEmpty(s) ((s) == 0 || *(s) == '\0')
+#define IsEmpty(s) ((s) == NULL || *(s) == '\0')
 #define IsSpace(c) ((c) == ' ' || (c) == '\t' || (c) == '\r' || (c) == '\n')
 
 /*
@@ -323,7 +323,7 @@ typedef Char *UString;
  * "PartS2L" when more data may follow in the string.
  */
 #define FullS2L(s,d) (PartS2L(s,d) && (*(d) == '\0'))
-#define PartS2L(s,d) (isdigit(CharOf(*(s))) && (d) != (s) && (d) != 0)
+#define PartS2L(s,d) (isdigit(CharOf(*(s))) && (d) != (s) && (d) != NULL)
 
 #define CASETYPE(name) case name: result = #name; break
 
@@ -995,12 +995,20 @@ typedef enum {
     tmSetBase16 = 1		/* set title using hex-string */
     , tmGetBase16 = 2		/* get title using hex-string */
 #if OPT_WIDE_CHARS
+#define MAX_TITLEMODE 3
     , tmSetUtf8 = 4		/* like utf8Title, but controllable */
     , tmGetUtf8 = 8		/* retrieve title encoded as UTF-8 */
+#else
+#define MAX_TITLEMODE 1
 #endif
 } TitleModes;
 
+#define ValidTitleMode(code) ((code) >= 0 && (code) <= MAX_TITLEMODE)
 #define IsTitleMode(xw,mode) (((xw)->screen.title_modes & mode) != 0)
+
+#define IsSetUtf8Title(xw) (IsTitleMode(xw, tmSetUtf8) \
+			 || ((xw)->screen.utf8_title) \
+			 || ((xw)->screen.c1_printable))
 
 #include <xcharmouse.h>
 
@@ -1823,7 +1831,7 @@ typedef unsigned CellColor;
 #define isSameCColor(p,q)	((p) == (q))
 #endif
 
-#define BITS2MASK(b)		((1 << b) - 1)
+#define BITS2MASK(b)		(xBIT(b) - 1)
 
 #define COLOR_MASK		BITS2MASK(COLOR_BITS)
 
@@ -3716,7 +3724,7 @@ typedef struct {
 
 #endif /* NO_ACTIVE_ICON */
 
-#define okFont(font) ((font) != 0 && (font)->fid != 0)
+#define okFont(font) ((font) != NULL && (font)->fid != 0)
 
 /*
  * Macro to check if we are iconified; do not use render for that case.
