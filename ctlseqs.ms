@@ -1,6 +1,6 @@
 .\"#! troff -ms $1		-*- Nroff -*-
 .\" "XTerm Control Sequences" document
-.\" $XTermId: ctlseqs.ms,v 1.729 2024/11/29 00:54:36 tom Exp $
+.\" $XTermId: ctlseqs.ms,v 1.733 2024/12/08 23:28:02 tom Exp $
 .\"
 .\"
 .\" Copyright 1996-2023,2024 by Thomas E. Dickey
@@ -69,8 +69,8 @@
 .\"
 .ds XT XTerm
 .ds xt xterm
-.ds LF Patch #396
-.ds RF 2024/11/28
+.ds LF Patch #397
+.ds RF 2024/12/08
 .\"
 .if n .pl 9999v		\" no page breaks in nroff
 .ND
@@ -1210,6 +1210,18 @@ palettes stored on the stack, using the same form as XTPOPCOLOR
 Scroll up \*(Ps lines (default = 1) (SU), VT420, ECMA-48.
 .
 .iP
+.IP \\*(Cs\\*#\\*S
+Report position on title-stack (XTTITLEPOS), \fI\*(xt\fP.
+.br
+Response is the same format, with parameters:
+  \*(Cs\*(Pn\*;\*(Pm\*s\*#\*S
+.br
+where
+.br
+  \*(Pn is the current index into the title stack
+  \*(Pm is the maximum index for the title stack
+.
+.iP
 .IP \\*(Cs\\*?\\*(Pi\\*s\\*;\\*(Pa\\*s\\*;\\*(Pv\\*s\\*S
 Set or request graphics attribute (XTSMGRAPHICS), \fI\*(xt\fP.
 If configured to support either \fBSixel Graphics\fP or \fBReGIS Graphics\fP,
@@ -2332,17 +2344,6 @@ Set warning-bell volume (DECSWBV), VT520.
   \*(Ps = \*5, \*6, \*7, or \*8 \(-> high.
 .
 .iP
-.IP \\*(Cs\\*#\\*t
-Report position on title-stack (XTTITLEPOS), \fI\*(xt\fP.
-.br
-Response is the same format, with parameters:
-  \*(Cs\*(Pn\*;\*(Pm\*s\*#\*t
-.br
-where
-.br
-  \*(Pn is the current index into the title stack
-  \*(Pm is the maximum index for the title stack
-.iP
 .IP \\*(Cs\\*(Pt\\*s\\*;\\*(Pl\\*s\\*;\\*(Pb\\*s\\*;\\*(Pr\\*s\\*;\\*(Pm\\*s\\*$\\*t
 Reverse Attributes in Rectangular Area (DECRARA), VT400 and up.
   \*(Pt\*s\*;\*(Pl\*s\*;\*(Pb\*s\*;\*(Pr denotes the rectangle.
@@ -2451,15 +2452,15 @@ Modes \*0 and \*1 are the \fIstream\fP modes
 of the DECCARA and DECRARA controls.
 There are several aspects to \fIstream\fP versus \fIrectangle\fP modes:
 .br
-1. In both \fIstream\fP and \fIrectangle\fP modes, the
+1) In both \fIstream\fP and \fIrectangle\fP modes, the
 row- and column-positions are affected by Origin Mode.
 .br
-2. In \fIrectangle\fP mode, cells outside the row- and column-positions
+2) In \fIrectangle\fP mode, cells outside the row- and column-positions
 are unaffected.
 In \fIstream\fP mode, the row- and column-positions are the starting
 and ending cells, with wrapping which ignores Origin Mode.
 .br
-3. In \fIstream\fP mode,
+3) In \fIstream\fP mode,
 those controls affect only cells where a character was drawn.
 In \fIrectangle\fP mode, cells where no character was drawn
 are first filled in with a space.
@@ -4283,7 +4284,15 @@ Move the cursor to given row and column.
 .iP
 .IP \\*(Es\\*Z
 Identify.
-  \(-> \*(Es\*s\*/\*s\*Z (\*(``I am a VT52.\*('').
+.br
+  \(-> \*(Es\*s\*/\*s\*Z (\*(``I am a VT52 emulated by VT100.\*('').
+.br
+or
+.br
+  \(-> \*(Es\*s\*/\*s\*K (\*(``I am a VT52.\*('').
+.br
+depending on whether \fI\*(xt\fP is started as a VT52 by setting the
+\fB\%decTerminalID\fP resource to \*(``52\*('' or not.
 .Ed
 .
 .Sh "Further reading"

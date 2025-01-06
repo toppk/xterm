@@ -1,7 +1,7 @@
-/* $XTermId: charproc.c,v 1.2053 2024/12/01 19:34:23 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2060 2025/01/05 20:45:50 tom Exp $ */
 
 /*
- * Copyright 1999-2023,2024 by Thomas E. Dickey
+ * Copyright 1999-2024,2025 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -480,6 +480,7 @@ static XtResource xterm_resources[] =
     Bres(XtNoldXtermFKeys, XtCOldXtermFKeys, screen.old_fkeys, False),
     Bres(XtNpopOnBell, XtCPopOnBell, screen.poponbell, False),
     Bres(XtNpreferLatin1, XtCPreferLatin1, screen.prefer_latin1, True),
+    Bres(XtNprintRawChars, XtCPrintRawChars, screen.print_rawchars, False),
     Bres(XtNprinterAutoClose, XtCPrinterAutoClose, SPS.printer_autoclose, False),
     Bres(XtNprinterExtent, XtCPrinterExtent, SPS.printer_extent, False),
     Bres(XtNprinterFormFeed, XtCPrinterFormFeed, SPS.printer_formfeed, False),
@@ -3042,11 +3043,17 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	     * According to EK-VT5X-OP-001 DECscope User's Guide, if the row
 	     * is out of range, no vertical movement occurs, while if the
 	     * column is out of range, it is set to the rightmost column.
+	     *
+	     * However, DEC 070 (VSRM - VT52 Emulation EL-00070-0A, page A-28)
+	     * differs from that, updating the column only when the parameter
+	     * is in range, i.e., not mentioning the rightmost column.
 	     */
 	    if ((row = GetParam(0)) > screen->max_row)
 		row = screen->cur_row;
 	    if ((col = GetParam(1)) > screen->max_col)
-		col = screen->max_col;
+		col = ((screen->terminal_id < 100)
+		       ? screen->max_col	/* real VT52 */
+		       : screen->cur_col);	/* emulated VT52 */
 	    CursorSet(screen, row, col, xw->flags);
 	    sp->parsestate = vt52_table;
 	    SetParam(0, 0);
@@ -3343,6 +3350,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    switch (sp->nextstate) {
 	    case CASE_GROUND_STATE:
 	    case CASE_CSI_IGNORE:
+	    case CASE_SUB:
 		/* FALLTHRU */
 
 	    case CASE_ESC_DIGIT:
@@ -3405,6 +3413,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    case CASE_DECSTBM:
 	    case CASE_DECALN:
 	    case CASE_GRAPHICS_ATTRIBUTES:
+	    case CASE_SUB:
 	    case CASE_SPA:
 	    case CASE_EPA:
 	    case CASE_SU:
@@ -3448,6 +3457,35 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 
 	case CASE_IGNORE:
 	    TRACE(("CASE_IGNORE - Ignore character %02X\n", c));
+	    break;
+
+	case CASE_SUB:
+	    TRACE(("CASE_SUB - substitute/show error\n"));
+	    /*
+	     * ECMA-48 5th edition (June 1991) documents SUB without describing
+	     * its effect.  Earlier editions do not mention it.
+	     *
+	     * DEC's VT100 user guide documents SUB as having the same effect
+	     * as CAN (cancel).  The VT220 reference adds a visible effect
+	     * (display as a reverse "?"), as well as mentioning that device
+	     * control sequences also are cancelled.  DEC 070 comments that a
+	     * "half-tone blotch" is used with VT100, etc.
+	     *
+	     * None of that applies to VT52.
+	     */
+	    if (screen->terminal_id >= 100) {
+		IChar effect = (
+#if OPT_WIDE_CHARS
+				   (screen->terminal_id > 200) ? 0x2426 : 0x2592
+#else
+				   2
+#endif
+		);
+		dotext(xw,
+		       screen->gsets[(int) (screen->curgl)],
+		       &effect, 1);
+	    }
+	    ResetState(sp);
 	    break;
 
 	case CASE_ENQ:
@@ -3841,9 +3879,27 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	case CASE_DECID:
 	    TRACE(("CASE_DECID\n"));
 	    if_OPT_VT52_MODE(screen, {
+		/*
+		 * If xterm's started in VT52 mode, it's not emulating VT52
+		 * within VT100, etc., so the terminal identifies differently. 
+		 */
+		switch (screen->terminal_id) {
+		case 50:
+		    value = 'A';
+		    break;
+		case 52:
+		    value = 'K';
+		    break;
+		case 55:
+		    value = 'C';
+		    break;
+		default:
+		    value = 'Z';
+		    break;
+		}
 		unparseputc(xw, ANSI_ESC);
 		unparseputc(xw, '/');
-		unparseputc(xw, 'Z');
+		unparseputc(xw, value);
 		unparse_end(xw);
 		ResetState(sp);
 		break;
@@ -10056,8 +10112,8 @@ vt100ResourceToString(XtermWidget xw, const char *name)
 	} else if (!strcmp(res_type, XtRFloat)) {
 	    if ((result = malloc(1 + (size_t) (3 * data->resource_size))) != NULL)
 		sprintf(result, "%f", (double) (*(float *) res_addr));
-        } else if (!strcmp(res_type, XtRBoolean)) {
-            if ((result = malloc((size_t) 6)) != NULL)
+	} else if (!strcmp(res_type, XtRBoolean)) {
+	    if ((result = malloc((size_t) 6)) != NULL)
 		strcpy(result, *(Boolean *) res_addr ? "true" : "false");
 	}
     }
@@ -10690,6 +10746,7 @@ VTInitialize(Widget wrequest,
 #if OPT_PRINT_COLORS
     init_Ires(SPS.print_attributes);
 #endif
+    init_Bres(screen.print_rawchars);
 
     init_Sres(screen.keyboard_dialect);
 
@@ -14575,6 +14632,13 @@ VTInitTranslations(void)
                          <BtnUp>:select-end(SELECT, CUT_BUFFER0) \n\
 "
 	),
+#if OPT_BLOCK_SELECT
+	DATA("block-select",
+"\
+                 Meta <Btn1Down>:select-start(block) \n\
+"
+	),
+#endif
 	DATA("wheel-mouse",
 "\
                  Ctrl <Btn4Down>:scroll-back(1,halfpage,m) \n\
