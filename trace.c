@@ -1,7 +1,7 @@
-/* $XTermId: trace.c,v 1.244 2024/12/01 20:23:01 tom Exp $ */
+/* $XTermId: trace.c,v 1.247 2025/04/03 23:47:19 tom Exp $ */
 
 /*
- * Copyright 1997-2023,2024 by Thomas E. Dickey
+ * Copyright 1997-2024,2025 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -357,6 +357,24 @@ visibleEventMode(EventMode value)
     default:
 	result = "?";
 	break;
+    }
+    return result;
+}
+
+const char *
+visibleFont(XFontStruct *fs)
+{
+    static char result[80];
+
+    if (fs != NULL) {
+	sprintf(result, "%p(%dx%d %d %#lx)",
+		(void *) fs,
+		fs->max_bounds.width,
+		fs->max_bounds.ascent + fs->max_bounds.descent,
+		fs->max_bounds.descent,
+		(unsigned long) (fs->fid));
+    } else {
+	strcpy(result, "null");
     }
     return result;
 }
@@ -948,6 +966,12 @@ TraceEvent(const char *tag, XEvent *ev, String *params, const Cardinal *num_para
 	TRACE((" property:%s",
 	       TraceAtomName(ev->xselectionrequest.display,
 			     ev->xselectionrequest.property)));
+	break;
+    case ClientMessage:
+	TRACE((" message_type:%s format:%d",
+	       TraceAtomName(ev->xselectionrequest.display,
+			     ev->xclient.message_type),
+	       ev->xclient.format));
 	break;
     default:
 	TRACE((":FIXME"));

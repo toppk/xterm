@@ -1,7 +1,7 @@
-/* $XTermId: fontutils.c,v 1.787 2024/12/01 20:29:42 tom Exp $ */
+/* $XTermId: fontutils.c,v 1.790 2025/04/06 23:33:58 tom Exp $ */
 
 /*
- * Copyright 1998-2023,2024 by Thomas E. Dickey
+ * Copyright 1998-2024,2025 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -1060,6 +1060,7 @@ xtermLoadQueryFont(XtermWidget xw, const char *name)
 	TScreen *screen = TScreenOf(xw);
 	result = XLoadQueryFont(screen->display, name);
     }
+    TRACE(("xtermLoadQueryFont ->%s\n", visibleFont(result)));
     return result;
 }
 
@@ -1373,6 +1374,9 @@ xtermUpdateFontGCs(XtermWidget xw, MyGetFont myfunc)
     setCgsFore(xw, win, gcNorm, new_normal);
     setCgsBack(xw, win, gcNorm, new_revers);
     setCgsFont(xw, win, gcNorm, myfunc(screen, fNorm));
+
+    setCgsFont(xw, win, gcVTcursNormal, NULL);
+    setCgsFont(xw, win, gcVTcursReverse, NULL);
 
     copyCgs(xw, win, gcBold, gcNorm);
     setCgsFont2(xw, win, gcBold, myfunc(screen, fBold), fBold);
@@ -2056,9 +2060,9 @@ xtermLoadItalics(XtermWidget xw)
 	if (dst.fonts.x11.name == NULL) \
 	    dst.fonts.x11.name = TypeCalloc(char *); \
 	if (merge_sublist(&(dst.fonts.x11.name), src.fonts.x11.name)) { \
-	    TRACE(("MERGE_SUBLIST " #dst "." #name " merge \"%s\"\n", src.fonts.x11.name[0])); \
+	    TRACE(("MERGE_SUBLIST " #dst "." #name " merge \"%s\"\n", NonNull(src.fonts.x11.name[0]))); \
 	} else { \
-	    TRACE(("MERGE_SUBLIST " #dst "." #name " found \"%s\"\n", dst.fonts.x11.name[0])); \
+	    TRACE(("MERGE_SUBLIST " #dst "." #name " found \"%s\"\n", NonNull(dst.fonts.x11.name[0]))); \
 	}
 
 #define INFER_SUBFONT(dst,src,name) \

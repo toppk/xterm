@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.2060 2025/01/05 20:45:50 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2070 2025/04/09 00:27:52 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -534,6 +534,7 @@ static XtResource xterm_resources[] =
     Sres(XtNanswerbackString, XtCAnswerbackString, screen.answer_back, ""),
     Sres(XtNboldFont, XtCBoldFont, misc.default_font.f_b, DEFBOLDFONT),
     Sres(XtNcharClass, XtCCharClass, screen.charClass, NULL),
+    Sres(XtNcolorEvents, XtCColorEvents, screen.colorEvents, DEF_COLOR_EVENTS),
     Sres(XtNdecTerminalID, XtCDecTerminalID, screen.term_id, DFT_DECID),
     Sres(XtNdefaultString, XtCDefaultString, screen.default_string, "#"),
     Sres(XtNdisallowedColorOps, XtCDisallowedColorOps,
@@ -705,18 +706,36 @@ static XtResource xterm_resources[] =
 #if OPT_MOD_FKEYS
     Ires(XtNmodifyKeyboard, XtCModifyKeyboard,
 	 keyboard.modify_1st.allow_keys, 0),
+
     Ires(XtNmodifyCursorKeys, XtCModifyCursorKeys,
-	 keyboard.modify_1st.cursor_keys, 2),
+	 keyboard.modify_1st.cursor_keys, mfkParam),
     Ires(XtNmodifyFunctionKeys, XtCModifyFunctionKeys,
-	 keyboard.modify_1st.function_keys, 2),
+	 keyboard.modify_1st.function_keys, mfkParam),
     Ires(XtNmodifyKeypadKeys, XtCModifyKeypadKeys,
-	 keyboard.modify_1st.keypad_keys, 0),
+	 keyboard.modify_1st.keypad_keys, mfkOriginal),
+    Ires(XtNmodifyModifierKeys, XtCModifyModifierKeys,
+	 keyboard.modify_1st.modify_keys, mfkOriginal),
     Ires(XtNmodifyOtherKeys, XtCModifyOtherKeys,
-	 keyboard.modify_1st.other_keys, 0),
+	 keyboard.modify_1st.other_keys, mfkOriginal),
+    Ires(XtNmodifySpecialKeys, XtCModifySpecialKeys,
+	 keyboard.modify_1st.special_keys, mfkOriginal),
     Ires(XtNmodifyStringKeys, XtCModifyStringKeys,
-	 keyboard.modify_1st.string_keys, 0),
+	 keyboard.modify_1st.string_keys, mfkOriginal),
+
+    Ires(XtNformatCursorKeys, XtCFormatCursorKeys,
+	 keyboard.format_1st.cursor_keys, 0),
+    Ires(XtNformatFunctionKeys, XtCFormatFunctionKeys,
+	 keyboard.format_1st.function_keys, 0),
+    Ires(XtNformatKeypadKeys, XtCFormatKeypadKeys,
+	 keyboard.format_1st.keypad_keys, 0),
+    Ires(XtNformatModifierKeys, XtCFormatModifierKeys,
+	 keyboard.format_1st.modify_keys, 0),
     Ires(XtNformatOtherKeys, XtCFormatOtherKeys,
-	 keyboard.format_keys, 0),
+	 keyboard.format_1st.other_keys, 0),
+    Ires(XtNformatSpecialKeys, XtCFormatSpecialKeys,
+	 keyboard.format_1st.special_keys, 0),
+    Ires(XtNformatStringKeys, XtCFormatStringKeys,
+	 keyboard.format_1st.string_keys, 0),
 #endif
 
 #if OPT_NUM_LOCK
@@ -1675,11 +1694,13 @@ dump_params(void)
 		} else if (used+1 >= new_length) { \
 		    new_length = size * 2; \
 		    new_string = TypeMallocN(type, new_length); \
-		    if (new_string != NULL \
-		     && area != NULL \
-		     && used != 0) { \
+		} \
+		if (new_string != NULL) { \
+		    if (area != NULL && used != 0) { \
 			memcpy(new_string, area, used * sizeof(type)); \
-		     } \
+		    } else { \
+			memset(new_string, 0, 3 * sizeof(type)); \
+		    } \
 		}
 #define SafeFree(area, size) \
 		if (area != new_string) { \
@@ -1766,6 +1787,22 @@ init_groundtable(TScreen *screen, struct ParseState *sp)
     {
 	sp->groundtable = ansi_table;
     }
+}
+
+static DECNRCM_codes
+current_charset(TScreen *screen, int value)
+{
+    DECNRCM_codes result = nrc_ASCII;
+    if (IsLatin1(value)) {
+	if (screen->curss != 0) {
+	    result = screen->gsets[screen->curss];
+	} else if (value >= 0x80) {
+	    result = screen->gsets[screen->curgr];
+	} else {
+	    result = screen->gsets[screen->curgl];
+	}
+    }
+    return result;
 }
 
 static void
@@ -2345,35 +2382,93 @@ deferparsing(unsigned c, struct ParseState *sp)
 
 #if OPT_MOD_FKEYS
 static void
-set_mod_fkeys(XtermWidget xw, int which, int what, Bool enabled)
+set_mod_fkeys(XtermWidget xw, int which, int what, Bool enabled, int ignore)
 {
 #define SET_MOD_FKEYS(field) \
+    do { \
     xw->keyboard.modify_now.field = ((what == DEFAULT) && enabled) \
 				     ? xw->keyboard.modify_1st.field \
 				     : what; \
-    TRACE(("set modify_now.%s to %d\n", #field, \
-	   xw->keyboard.modify_now.field));
+    xw->keyboard.ignore_now.field = ignore; \
+    TRACE(("%s modify_now.%s to %d\n", \
+	   ((what == DEFAULT) && enabled) ? "reset" : "set", \
+	   #field, \
+	   xw->keyboard.modify_now.field)); \
+    TRACE(("%s ignore_now.%s %d\n", \
+	   ((what == DEFAULT) && enabled) ? "reset" : "set", \
+	   #field, xw->keyboard.ignore_now.field)); \
+    } while (0)
 
     switch (which) {
-    case 0:
+    case modifyKeyboard:
 	SET_MOD_FKEYS(allow_keys);
 	break;
-    case 1:
+    case modifyCursorKeys:
 	SET_MOD_FKEYS(cursor_keys);
 	break;
-    case 2:
+    case modifyFunctionKeys:
 	SET_MOD_FKEYS(function_keys);
 	break;
-    case 3:
+    case modifyKeypadKeys:
 	SET_MOD_FKEYS(keypad_keys);
 	break;
-    case 4:
-	SET_MOD_FKEYS(other_keys);
+    case modifyModifierKeys:
+	SET_MOD_FKEYS(modify_keys);
 	break;
-    case 5:
+    case modifyOtherKeys:
+	SET_MOD_FKEYS(other_keys);
+	SET_MIN_MOD(xw, what);
+	TRACE(("set min_mod to %d\n", xw->work.min_mod));
+	break;
+    case modifySpecialKeys:
+	SET_MOD_FKEYS(special_keys);
+	break;
+    case modifyStringKeys:
 	SET_MOD_FKEYS(string_keys);
 	break;
     }
+#undef SET_MOD_FKEYS
+}
+
+static void
+set_fmt_fkeys(XtermWidget xw, int which, int what, Bool enabled)
+{
+#define SET_FMT_FKEYS(field) \
+    xw->keyboard.format_now.field = ((what == DEFAULT) && enabled) \
+				     ? xw->keyboard.format_1st.field \
+				     : what; \
+    TRACE(("%s format_now.%s to %d\n", \
+	   ((what == DEFAULT) && enabled) ? "reset" : "set", \
+	   #field, \
+	   xw->keyboard.format_now.field));
+
+    switch (which) {
+    case modifyKeyboard:
+	SET_FMT_FKEYS(allow_keys);
+	break;
+    case modifyCursorKeys:
+	SET_FMT_FKEYS(cursor_keys);
+	break;
+    case modifyFunctionKeys:
+	SET_FMT_FKEYS(function_keys);
+	break;
+    case modifyKeypadKeys:
+	SET_FMT_FKEYS(keypad_keys);
+	break;
+    case modifyModifierKeys:
+	SET_FMT_FKEYS(modify_keys);
+	break;
+    case modifyOtherKeys:
+	SET_FMT_FKEYS(other_keys);
+	break;
+    case modifySpecialKeys:
+	SET_FMT_FKEYS(special_keys);
+	break;
+    case modifyStringKeys:
+	SET_FMT_FKEYS(string_keys);
+	break;
+    }
+#undef SET_FMT_FKEYS
 }
 
 static void
@@ -2389,26 +2484,75 @@ report_mod_fkeys(XtermWidget xw, int which)	/* XTQMODKEYS */
 
     reply.a_param[1] = DEFAULT;
     switch (reply.a_param[0] = (ParmType) which) {
-    case 0:
+    case modifyKeyboard:
 	GET_MOD_FKEYS(allow_keys);
 	break;
-    case 1:
+    case modifyCursorKeys:
 	GET_MOD_FKEYS(cursor_keys);
 	break;
-    case 2:
+    case modifyFunctionKeys:
 	GET_MOD_FKEYS(function_keys);
 	break;
-    case 3:
+    case modifyKeypadKeys:
 	GET_MOD_FKEYS(keypad_keys);
 	break;
-    case 4:
+    case modifyModifierKeys:
+	GET_MOD_FKEYS(modify_keys);
+	break;
+    case modifyOtherKeys:
 	GET_MOD_FKEYS(other_keys);
 	break;
-    case 5:
+    case modifySpecialKeys:
+	GET_MOD_FKEYS(special_keys);
+	break;
+    case modifyStringKeys:
 	GET_MOD_FKEYS(string_keys);
 	break;
     }
     unparseseq(xw, &reply);
+#undef GET_MOD_FKEYS
+}
+
+static void
+report_fmt_fkeys(XtermWidget xw, int which)	/* XTQFMTKEYS */
+{
+#define GET_FMT_FKEYS(field) \
+    reply.a_param[1] = (ParmType) xw->keyboard.format_now.field
+
+    init_reply(ANSI_CSI);
+    reply.a_pintro = '>';	/* replies look like a set-mode */
+    reply.a_nparam = 2;
+    reply.a_final = 'f';
+
+    reply.a_param[1] = DEFAULT;
+    switch (reply.a_param[0] = (ParmType) which) {
+    case modifyKeyboard:
+	GET_FMT_FKEYS(allow_keys);
+	break;
+    case modifyCursorKeys:
+	GET_FMT_FKEYS(cursor_keys);
+	break;
+    case modifyFunctionKeys:
+	GET_FMT_FKEYS(function_keys);
+	break;
+    case modifyKeypadKeys:
+	GET_FMT_FKEYS(keypad_keys);
+	break;
+    case modifyModifierKeys:
+	GET_FMT_FKEYS(modify_keys);
+	break;
+    case modifyOtherKeys:
+	GET_FMT_FKEYS(other_keys);
+	break;
+    case modifySpecialKeys:
+	GET_FMT_FKEYS(special_keys);
+	break;
+    case modifyStringKeys:
+	GET_FMT_FKEYS(string_keys);
+	break;
+    }
+    unparseseq(xw, &reply);
+#undef GET_FMT_FKEYS
 }
 #endif /* OPT_MOD_FKEYS */
 
@@ -2882,7 +3026,8 @@ handle_DECSASD(XtermWidget xw, int value)
 	   BtoS(value),
 	   BtoS(TScreenOf(xw)->status_active)));
 
-    update_status_line(xw, value, -1);
+    if (AllowWindowOps(xw, ewStatusLine))
+	update_status_line(xw, value, -1);
 }
 
 /*
@@ -2902,7 +3047,8 @@ handle_DECSSDT(XtermWidget xw, int value)
 	   value,
 	   TScreenOf(xw)->status_type));
 
-    update_status_line(xw, -1, value);
+    if (AllowWindowOps(xw, ewStatusLine))
+	update_status_line(xw, -1, value);
 }
 
 #else
@@ -3262,7 +3408,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 #endif
 	    else if (sp->string_skip) {
 		sp->string_used++;
-	    } else if (sp->string_used > screen->strings_max) {
+	    } else if (sp->string_used >= screen->strings_max) {
 		sp->string_skip = True;
 		sp->string_used++;
 		FreeAndNull(sp->string_area);
@@ -3350,6 +3496,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    switch (sp->nextstate) {
 	    case CASE_GROUND_STATE:
 	    case CASE_CSI_IGNORE:
+	    case CASE_CAN:
 	    case CASE_SUB:
 		/* FALLTHRU */
 
@@ -3359,6 +3506,9 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		/* these states are required to parse parameter lists */
 		break;
 
+#if OPT_MOD_FKEYS
+	    case CASE_SET_MOD_FKEYS:
+#endif
 	    case CASE_SGR:
 		TRACE(("...possible subparam usage\n"));
 		break;
@@ -3413,6 +3563,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    case CASE_DECSTBM:
 	    case CASE_DECALN:
 	    case CASE_GRAPHICS_ATTRIBUTES:
+	    case CASE_CAN:
 	    case CASE_SUB:
 	    case CASE_SPA:
 	    case CASE_EPA:
@@ -3459,6 +3610,34 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    TRACE(("CASE_IGNORE - Ignore character %02X\n", c));
 	    break;
 
+	case CASE_CAN:
+	    /*
+	     * ECMA-48 5th edition (June 1991) documents CAN thusly:
+	     *
+	     *> CAN is used to indicate that the data preceding it in the data
+	     *> stream is in error.  As a result, this data shall be ignored.
+	     *> The specific meaning of this control function shall be defined
+	     *> for each application and/or between sender and recipient.
+	     *
+	     * The scope of "preceding" is vague.  DEC 070 clarifies it by
+	     * saying that the current control sequence is cancelled, and also
+	     * page 3-30, 3.5.4.4 Termination Conditions
+	     */
+	    if (screen->terminal_id >= 100 && screen->terminal_id < 200) {
+		IChar effect = (
+#if OPT_WIDE_CHARS
+				   0x2592
+#else
+				   2
+#endif
+		);
+		dotext(xw,
+		       screen->gsets[(int) (screen->curgl)],
+		       &effect, 1);
+	    }
+	    ResetState(sp);
+	    break;
+
 	case CASE_SUB:
 	    TRACE(("CASE_SUB - substitute/show error\n"));
 	    /*
@@ -3466,10 +3645,15 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	     * its effect.  Earlier editions do not mention it.
 	     *
 	     * DEC's VT100 user guide documents SUB as having the same effect
-	     * as CAN (cancel).  The VT220 reference adds a visible effect
-	     * (display as a reverse "?"), as well as mentioning that device
-	     * control sequences also are cancelled.  DEC 070 comments that a
-	     * "half-tone blotch" is used with VT100, etc.
+	     * as CAN (cancel), which displays the error character (see page 39
+	     * for a note under "checkerboard characters", and page 42).
+	     *
+	     * The VT220 reference improves the visible effect (display as a
+	     * reverse "?"), as well as mentioning that device control
+	     * sequences also are cancelled.
+	     *
+	     * DEC 070 comments that a "half-tone blotch" is used with VT100,
+	     * etc.
 	     *
 	     * None of that applies to VT52.
 	     */
@@ -3881,7 +4065,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    if_OPT_VT52_MODE(screen, {
 		/*
 		 * If xterm's started in VT52 mode, it's not emulating VT52
-		 * within VT100, etc., so the terminal identifies differently. 
+		 * within VT100, etc., so the terminal identifies differently.
 		 */
 		switch (screen->terminal_id) {
 		case 50:
@@ -4630,7 +4814,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    xterm_ResetDouble(xw);
 	    CursorSet(screen, 0, 0, xw->flags);
 	    xtermParseRect(xw, 0, NULL, &myRect);
-	    ScrnFillRectangle(xw, &myRect, 'E', 0, False);
+	    ScrnFillRectangle(xw, &myRect, 'E', nrc_ASCII, 0, False);
 	    ResetState(sp);
 	    break;
 
@@ -5435,7 +5619,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    if (screen->vtXX_level >= 4) {
 		TRACE(("CASE_DECERA - Erase rectangular area\n"));
 		xtermParseRect(xw, ParamPair(0), &myRect);
-		ScrnFillRectangle(xw, &myRect, ' ', xw->flags, True);
+		ScrnFillRectangle(xw, &myRect, ' ', nrc_ASCII, xw->flags, True);
 	    }
 	    ResetState(sp);
 	    break;
@@ -5452,7 +5636,9 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		    && ((value >= 256 && CharWidth(screen, value) > 0)
 			|| IsLatin1(value))) {
 		    xtermParseRect(xw, ParamPair(1), &myRect);
-		    ScrnFillRectangle(xw, &myRect, value, xw->flags, True);
+		    ScrnFillRectangle(xw, &myRect,
+				      value, current_charset(screen, value),
+				      xw->flags, True);
 		}
 	    }
 	    ResetState(sp);
@@ -6094,18 +6280,48 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    break;
 
 #if OPT_MOD_FKEYS
+	case CASE_SET_FMT_KEYS:
+	    TRACE(("CASE_SET_FMT_KEYS\n"));
+	    if (nparam >= 1) {
+		int first = GetParam(0);
+		int second = ((nparam > 1)
+			      ? GetParam(1)
+			      : DEFAULT);
+		set_fmt_fkeys(xw, first, second, True);
+	    } else {
+		for (value = 1; value <= 5; ++value)
+		    set_fmt_fkeys(xw, value, DEFAULT, True);
+	    }
+	    ResetState(sp);
+	    break;
+
+	case CASE_XTERM_REPORT_FMT_KEYS:
+	    TRACE(("CASE_XTERM_REPORT_FMT_KEYS\n"));
+	    for (value = 0; value < nparam; ++value) {
+		report_fmt_fkeys(xw, GetParam(value));
+	    }
+	    ResetState(sp);
+	    break;
+
 	case CASE_SET_MOD_FKEYS:
 	    TRACE(("CASE_SET_MOD_FKEYS\n"));
 	    if (nparam >= 1) {
-		set_mod_fkeys(xw,
-			      GetParam(0),
-			      ((nparam > 1)
-			       ? GetParam(1)
-			       : DEFAULT),
-			      True);
+		int first = GetParam(0);
+		int second = ((nparam > 1)
+			      ? GetParam(1)
+			      : DEFAULT);
+		if (parms.has_subparams) {
+		    if (subparam_index(0, 0) == 0 &&
+			subparam_index(1, 0) == 1 &&
+			subparam_index(1, 1) == 2) {
+			set_mod_fkeys(xw, first, second, True, parms.params[2]);
+		    }
+		} else {
+		    set_mod_fkeys(xw, first, second, True, 0);
+		}
 	    } else {
 		for (value = 1; value <= 5; ++value)
-		    set_mod_fkeys(xw, value, DEFAULT, True);
+		    set_mod_fkeys(xw, value, DEFAULT, True, 0);
 	    }
 	    ResetState(sp);
 	    break;
@@ -6113,9 +6329,9 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	case CASE_SET_MOD_FKEYS0:
 	    TRACE(("CASE_SET_MOD_FKEYS0\n"));
 	    if (nparam >= 1 && GetParam(0) != DEFAULT) {
-		set_mod_fkeys(xw, GetParam(0), -1, False);
+		set_mod_fkeys(xw, GetParam(0), DEFAULT, False, 0);
 	    } else {
-		xw->keyboard.modify_now.function_keys = -1;
+		xw->keyboard.modify_now.function_keys = DEFAULT;
 	    }
 	    ResetState(sp);
 	    break;
@@ -7298,7 +7514,9 @@ dpmodes(XtermWidget xw, BitFunc func)
 		resetCharsets(screen);
 		InitParams();	/* ignore the remaining params, if any */
 		update_vt52_vt100_settings();
-		RequestResize(xw, -1, 80, True);
+
+		if (AllowWindowOps(xw, ewColumnMode))
+		    RequestResize(xw, -1, 80, True);
 	    }
 #endif
 	    break;
@@ -7318,7 +7536,7 @@ dpmodes(XtermWidget xw, BitFunc func)
 #endif
 		    ClearScreen(xw);
 		}
-		if (willResize)
+		if (AllowWindowOps(xw, ewColumnMode) && willResize)
 		    RequestResize(xw, -1, j, True);
 		(*func) (&xw->flags, IN132COLUMNS);
 		set_column_mode(xw);
@@ -8150,8 +8368,10 @@ restoremodes(XtermWidget xw)
 		CursorSet(screen, 0, 0, xw->flags);
 		if ((j = (screen->save_modes[DP_DECCOLM] & IN132COLUMNS)
 		     ? 132 : 80) != ((xw->flags & IN132COLUMNS)
-				     ? 132 : 80) || j != MaxCols(screen))
-		    RequestResize(xw, -1, j, True);
+				     ? 132 : 80) || j != MaxCols(screen)) {
+		    if (AllowWindowOps(xw, ewColumnMode))
+			RequestResize(xw, -1, j, True);
+		}
 		bitcpy(&xw->flags,
 		       screen->save_modes[DP_DECCOLM],
 		       IN132COLUMNS);
@@ -9628,6 +9848,7 @@ RequestResize(XtermWidget xw, int rows, int cols, Bool text)
 
 static String xterm_trans =
 "<ClientMessage>WM_PROTOCOLS: DeleteWindow()\n\
+     <ClientMessage>XTERM_CONTROL: ColorEvents()\n\
      <MappingNotify>: KeyboardMapping()\n";
 
 int
@@ -10294,7 +10515,33 @@ static const FlagList tblWindowOps[] =
     ,DATA(SetSelection)
     ,DATA(GetChecksum)
     ,DATA(SetChecksum)
+    ,DATA(StatusLine)
+    ,DATA(ColumnMode)
     ,DATA_END
+};
+#undef DATA
+
+#define DATA(name) { #name, OSC_##name }
+static const FlagList tblColorEvents[] =
+{
+    DATA(TEXT_FG)
+    ,DATA(TEXT_BG)
+    ,DATA(TEXT_CURSOR)
+    ,DATA(MOUSE_FG)
+    ,DATA(MOUSE_BG)
+#if OPT_TEK4014
+    ,DATA(TEK_FG)
+    ,DATA(TEK_BG)
+#endif
+#if OPT_HIGHLIGHT_COLOR
+    ,DATA(HIGHLIGHT_BG)
+#endif
+#if OPT_TEK4014
+    ,DATA(TEK_CURSOR)
+#endif
+#if OPT_HIGHLIGHT_COLOR
+    ,DATA(HIGHLIGHT_FG)
+#endif
 };
 #undef DATA
 
@@ -10770,6 +11017,8 @@ VTInitialize(Widget wrequest,
     init_Bres(screen.allowTitleOp0);
     init_Bres(screen.allowWindowOp0);
 
+    init_Sres(screen.colorEvents);
+
 #if OPT_SCROLL_LOCK
     init_Bres(screen.allowScrollLock0);
     init_Bres(screen.autoScrollLock);
@@ -10827,6 +11076,11 @@ VTInitialize(Widget wrequest,
     screen->allowTitleOps = screen->allowTitleOp0;
     screen->allowWindowOps = screen->allowWindowOp0;
 
+    if (!IsEmpty(screen->colorEvents)) {
+	set_flags_from_list(screen->color_events,
+			    screen->colorEvents,
+			    tblColorEvents);
+    }
 #if OPT_SCROLL_LOCK
     screen->allowScrollLock = screen->allowScrollLock0;
 #endif
@@ -11605,9 +11859,20 @@ VTInitialize(Widget wrequest,
     init_Ires(keyboard.modify_1st.function_keys);
     init_Ires(keyboard.modify_1st.keypad_keys);
     init_Ires(keyboard.modify_1st.other_keys);
+    init_Ires(keyboard.modify_1st.special_keys);
     init_Ires(keyboard.modify_1st.string_keys);
-    init_Ires(keyboard.format_keys);
+
+    init_Ires(keyboard.format_1st.allow_keys);
+    init_Ires(keyboard.format_1st.cursor_keys);
+    init_Ires(keyboard.format_1st.function_keys);
+    init_Ires(keyboard.format_1st.keypad_keys);
+    init_Ires(keyboard.format_1st.other_keys);
+    init_Ires(keyboard.format_1st.special_keys);
+    init_Ires(keyboard.format_1st.string_keys);
+
     wnew->keyboard.modify_now = wnew->keyboard.modify_1st;
+    wnew->keyboard.format_now = wnew->keyboard.format_1st;
+    wnew->keyboard.ignore_now = wnew->keyboard.ignore_1st;
 #endif
 
     init_Ires(misc.appcursorDefault);
@@ -13959,6 +14224,8 @@ ReallyReset(XtermWidget xw, Bool full, Bool saved)
 #if OPT_MOD_FKEYS
     /* Reset modifier-resources to initial state */
     xw->keyboard.modify_now = xw->keyboard.modify_1st;
+    xw->keyboard.format_now = xw->keyboard.format_1st;
+    xw->keyboard.ignore_now = xw->keyboard.ignore_1st;
 #endif
 #if OPT_DEC_RECTOPS
     screen->checksum_ext = screen->checksum_ext0;
@@ -14068,7 +14335,9 @@ ReallyReset(XtermWidget xw, Bool full, Bool saved)
 	screen->paste_literal_nl = OFF;
 #endif /* OPT_READLINE */
 
-	if (screen->c132 && (saveflags & IN132COLUMNS)) {
+	if (screen->c132
+	    && AllowWindowOps(xw, ewColumnMode)
+	    && (saveflags & IN132COLUMNS)) {
 	    TRACE(("Making resize-request to restore 80-columns %dx%d\n",
 		   MaxRows(screen), MaxCols(screen)));
 	    RequestResize(xw, MaxRows(screen), 80, True);

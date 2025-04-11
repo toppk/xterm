@@ -1,4 +1,4 @@
-/* $XTermId: ptyx.h,v 1.1135 2025/01/05 20:36:10 tom Exp $ */
+/* $XTermId: ptyx.h,v 1.1141 2025/04/01 22:27:18 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -975,6 +975,32 @@ typedef enum {
 } TermColors;
 
 /*
+ * Enum corresponding to the actual OSC codes rather than the internal
+ * array indices.  Compare with TermColors.
+ */
+typedef enum {
+    OSC_TEXT_FG = 10
+    ,OSC_TEXT_BG
+    ,OSC_TEXT_CURSOR
+    ,OSC_MOUSE_FG
+    ,OSC_MOUSE_BG
+#if OPT_TEK4014
+    ,OSC_TEK_FG = 15
+    ,OSC_TEK_BG
+#endif
+#if OPT_HIGHLIGHT_COLOR
+    ,OSC_HIGHLIGHT_BG = 17
+#endif
+#if OPT_TEK4014
+    ,OSC_TEK_CURSOR = 18
+#endif
+#if OPT_HIGHLIGHT_COLOR
+    ,OSC_HIGHLIGHT_FG = 19
+#endif
+    ,OSC_NCOLORS
+} OscTextColors;
+
+/*
  * Definitions for exec-formatted and insert-formatted actions.
  */
 typedef void (*FormatSelect) (Widget, char *, char *, CELL *, CELL *);
@@ -1444,6 +1470,8 @@ typedef enum {
     , ewSetSelection
     , ewGetChecksum
     , ewSetChecksum
+    , ewStatusLine
+    , ewColumnMode
     /* get the size of the array... */
     , ewLAST
 } WindowOps;
@@ -1957,6 +1985,11 @@ typedef struct {
  */
 #define SizeOfLineData  offsetof(LineData, combData)
 #define SizeOfCellData  offsetof(CellData, combData)
+
+/*
+ * CellData size depends on the "combiningChars" resource.
+ */
+#define CellDataSize(screen) (SizeOfCellData + screen->cellExtra)
 
 	/*
 	 * A "row" is the index within the visible part of the screen, and an
@@ -2608,6 +2641,9 @@ typedef struct {
 	String		disallowedWinOps;
 	char		disallow_win_ops[ewLAST];
 
+	char		color_events[1+OSC_NCOLORS]; /* ok OSC codes	*/
+	char *		colorEvents;	/* initial color-event codes	*/
+
 	Boolean		awaitInput;	/* select-timeout mode		*/
 	Boolean		grabbedKbd;	/* keyboard is grabbed		*/
 #ifdef ALLOWLOGGING
@@ -3241,7 +3277,36 @@ typedef struct
     int keypad_keys;		/* how to handle keypad key-modifiers */
     int other_keys;		/* how to handle other key-modifiers */
     int string_keys;		/* how to handle string() modifiers */
+    int modify_keys;		/* how to handle modifier key-modifiers */
+    int special_keys;		/* how to handle special key-modifiers */
 } TModify;
+
+typedef enum {
+    mfkNone = -1		/* disable the feature */
+    , mfkOriginal = 0		/* original/obsolete format */
+    , mfkControl  = 1		/* prefix modified controls with CSI */
+    , mfkParam    = 2		/* modifier parameter is second */
+    , mfkPrivate  = 3		/* mark this as a private control */
+    , mfkExtended = 4		/* modify all special keys */
+} MfkModes;			/* also modifyCursorKeys, modifyKeypadKeys */
+
+typedef enum {
+    mokNone = 0			/* disable the feature */
+    , mokUser     = 1		/* user-friendly modified-keys */
+    , mokProgram  = 2		/* program-friendly modified-keys */
+    , mokExtended = 3		/* modify all ordinary keys */
+} MokModes;			/* modifyOtherKeys */
+
+typedef enum {
+    modifyKeyboard = 0		/* mode */
+    , modifyCursorKeys   = 1	/* keysym parameterized mode */
+    , modifyFunctionKeys = 2	/* keysym parameterized mode */
+    , modifyKeypadKeys   = 3	/* keysym non-parameterized mode */
+    , modifyOtherKeys    = 4	/* keysym semi-parameterized mode */
+    , modifyStringKeys   = 5	/* reserved */
+    , modifyModifierKeys = 6	/* used by Xutf8LookupString, etc */
+    , modifySpecialKeys  = 7	/* other special/non-parameterized keysyms */
+} ModkeyModes;
 
 typedef struct
 {
@@ -3260,7 +3325,10 @@ typedef struct
 #if OPT_MOD_FKEYS
     TModify modify_now;		/* current modifier value */
     TModify modify_1st;		/* original modifier value, for resets */
-    int format_keys;		/* format of modifyOtherKeys */
+    TModify format_now;		/* current formatter value */
+    TModify format_1st;		/* original formatter value, for resets */
+    TModify ignore_now;		/* limit modifiers used in modifyXxxKeys */
+    TModify ignore_1st;		/* original limit on modifiers */
 #endif
 } TKeyboard;
 
@@ -3362,6 +3430,8 @@ typedef struct _Work {
 	char *str;
 	int len;
     } user_keys[MAX_UDK];
+#define SET_MIN_MOD(xw, value) xw->work.min_mod = (value >= 3) ? 0 : 1
+    int min_mod;		/* zero for modifying control-keys */
 #define MAX_POINTER (XC_num_glyphs/2)
     Cursor pointer_cursors[MAX_POINTER]; /* saved cursors	*/
 #ifndef NO_ACTIVE_ICON

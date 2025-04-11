@@ -1,4 +1,4 @@
-/* $XTermId: xterm.h,v 1.959 2025/01/05 21:15:01 tom Exp $ */
+/* $XTermId: xterm.h,v 1.964 2025/04/08 07:36:09 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -484,6 +484,7 @@ extern char **environ;
 #define XtNcolorAttrMode	"colorAttrMode"
 #define XtNcolorBDMode		"colorBDMode"
 #define XtNcolorBLMode		"colorBLMode"
+#define XtNcolorEvents		"colorEvents"
 #define XtNcolorITMode		"colorITMode"
 #define XtNcolorInnerBorder	"colorInnerBorder"
 #define XtNcolorMode		"colorMode"
@@ -537,7 +538,13 @@ extern char **environ;
 #define XtNforceBoxChars	"forceBoxChars"
 #define XtNforcePackedFont	"forcePackedFont"
 #define XtNforceXftHeight	"forceXftHeight"
+#define XtNformatCursorKeys	"formatCursorKeys"
+#define XtNformatFunctionKeys	"formatFunctionKeys"
+#define XtNformatKeypadKeys	"formatKeypadKeys"
+#define XtNformatModifierKeys	"formatModifierKeys"
 #define XtNformatOtherKeys	"formatOtherKeys"
+#define XtNformatSpecialKeys	"formatSpecialKeys"
+#define XtNformatStringKeys	"formatStringKeys"
 #define XtNfreeBoldBox		"freeBoldBox"
 #define XtNfullscreen		"fullscreen"
 #define XtNhighlightColor	"highlightColor"
@@ -593,7 +600,9 @@ extern char **environ;
 #define XtNmodifyFunctionKeys	"modifyFunctionKeys"
 #define XtNmodifyKeyboard	"modifyKeyboard"
 #define XtNmodifyKeypadKeys	"modifyKeypadKeys"
+#define XtNmodifyModifierKeys	"modifyModifierKeys"
 #define XtNmodifyOtherKeys	"modifyOtherKeys"
+#define XtNmodifySpecialKeys	"modifySpecialKeys"
 #define XtNmodifyStringKeys	"modifyStringKeys"
 #define XtNmultiClickTime	"multiClickTime"
 #define XtNmultiScroll		"multiScroll"
@@ -753,6 +762,7 @@ extern char **environ;
 #define XtCChecksumExtension	"ChecksumExtension"
 #define XtCCjkWidth		"CjkWidth"
 #define XtCColorAttrMode	"ColorAttrMode"
+#define XtCColorEvents		"ColorEvents"
 #define XtCColorInnerBorder	"ColorInnerBorder"
 #define XtCColorMode		"ColorMode"
 #define XtCColumn		"Column"
@@ -803,7 +813,13 @@ extern char **environ;
 #define XtCForceBoxChars	"ForceBoxChars"
 #define XtCForcePackedFont	"ForcePackedFont"
 #define XtCForceXftHeight	"ForceXftHeight"
+#define XtCFormatCursorKeys	"FormatCursorKeys"
+#define XtCFormatFunctionKeys	"FormatFunctionKeys"
+#define XtCFormatKeypadKeys	"FormatKeypadKeys"
+#define XtCFormatModifierKeys	"FormatModifierKeys"
 #define XtCFormatOtherKeys	"FormatOtherKeys"
+#define XtCFormatSpecialKeys	"FormatSpecialKeys"
+#define XtCFormatStringKeys	"FormatStringKeys"
 #define XtCFreeBoldBox		"FreeBoldBox"
 #define XtCFullscreen		"Fullscreen"
 #define XtCHighlightColorMode	"HighlightColorMode"
@@ -854,7 +870,9 @@ extern char **environ;
 #define XtCModifyFunctionKeys	"ModifyFunctionKeys"
 #define XtCModifyKeyboard	"ModifyKeyboard"
 #define XtCModifyKeypadKeys	"ModifyKeypadKeys"
+#define XtCModifyModifierKeys	"ModifyModifierKeys"
 #define XtCModifyOtherKeys	"ModifyOtherKeys"
+#define XtCModifySpecialKeys	"ModifySpecialKeys"
 #define XtCModifyStringKeys	"ModifyStringKeys"
 #define XtCMultiClickTime	"MultiClickTime"
 #define XtCMultiScroll		"MultiScroll"
@@ -1576,7 +1594,7 @@ extern void ScrnDeleteChar (XtermWidget /* xw */, unsigned /* n */);
 extern void ScrnDeleteCol (XtermWidget /* xw */, unsigned /* n */);
 extern void ScrnDeleteLine (XtermWidget /* xw */, ScrnBuf /* sb */, int /* n */, int /* last */, unsigned /* where */);
 extern void ScrnDisownSelection (XtermWidget /* xw */);
-extern void ScrnFillRectangle (XtermWidget /* xw */, XTermRect *,  int ,  unsigned /* flags */, Bool /* keepColors */);
+extern void ScrnFillRectangle (XtermWidget /* xw */, XTermRect *,  int /* value */,  DECNRCM_codes /* charset */, unsigned /* flags */, Bool /* keepColors */);
 extern void ScrnInsertChar (XtermWidget /* xw */, unsigned /* n */);
 extern void ScrnInsertCol (XtermWidget /* xw */, unsigned /* n */);
 extern void ScrnInsertLine (XtermWidget /* xw */, ScrnBuf /* sb */, int /* last */, int /* where */, unsigned /* n */);
@@ -1913,6 +1931,7 @@ unsigned visual_width(const IChar * /* str */, Cardinal /* len */);
 
 #define UIntSet(dst,bits) dst = dst | (unsigned) (bits)
 #define UIntClr(dst,bits) dst = dst & (unsigned) ~(bits)
+#define SIntClr(dst,bits) dst = (int) ((unsigned) dst & (unsigned) ~(bits))
 
 #ifdef __cplusplus
 	}

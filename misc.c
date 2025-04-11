@@ -1,7 +1,7 @@
-/* $XTermId: misc.c,v 1.1107 2024/12/01 20:06:49 tom Exp $ */
+/* $XTermId: misc.c,v 1.1112 2025/04/02 23:09:26 tom Exp $ */
 
 /*
- * Copyright 1999-2023,2024 by Thomas E. Dickey
+ * Copyright 1999-2024,2025 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -1136,7 +1136,7 @@ HandleSpawnTerminal(Widget w GCC_UNUSED,
 	} else {
 	    xtermWarning("Cannot exec-xterm given \"%s\"\n", ProgramName);
 	}
-	if (child_exe == 0)
+	if (child_exe == NULL)
 	    return;
     }
 
@@ -1159,7 +1159,7 @@ HandleSpawnTerminal(Widget w GCC_UNUSED,
 	    unsigned myargc = *nparams + 1;
 	    char **myargv = TypeMallocN(char *, myargc + 1);
 
-	    if (myargv != 0) {
+	    if (myargv != NULL) {
 		unsigned n = 0;
 
 		myargv[n++] = child_exe;
@@ -1168,7 +1168,7 @@ HandleSpawnTerminal(Widget w GCC_UNUSED,
 		    myargv[n++] = (char *) *params++;
 		}
 
-		myargv[n] = 0;
+		myargv[n] = NULL;
 		execv(child_exe, myargv);
 	    }
 
@@ -3462,32 +3462,6 @@ xtermIsPrintable(XtermWidget xw, Char **bufp, Char *last)
 /***====================================================================***/
 
 /*
- * Enum corresponding to the actual OSC codes rather than the internal
- * array indices.  Compare with TermColors.
- */
-typedef enum {
-    OSC_TEXT_FG = 10
-    ,OSC_TEXT_BG
-    ,OSC_TEXT_CURSOR
-    ,OSC_MOUSE_FG
-    ,OSC_MOUSE_BG
-#if OPT_TEK4014
-    ,OSC_TEK_FG = 15
-    ,OSC_TEK_BG
-#endif
-#if OPT_HIGHLIGHT_COLOR
-    ,OSC_HIGHLIGHT_BG = 17
-#endif
-#if OPT_TEK4014
-    ,OSC_TEK_CURSOR = 18
-#endif
-#if OPT_HIGHLIGHT_COLOR
-    ,OSC_HIGHLIGHT_FG = 19
-#endif
-    ,OSC_NCOLORS
-} OscTextColors;
-
-/*
  * Map codes to OSC controls that can reset colors.
  */
 #define OSC_RESET 100
@@ -5000,24 +4974,78 @@ do_dcs(XtermWidget xw, Char *dcsbuf, size_t dcslen)
 	    } else
 #endif
 #if OPT_MOD_FKEYS
-	    if (*cp == '>' && !strcmp(skip_params(1 + cp), "m")) {	/* XTQMODKEYS */
+	    if (*cp == '>' && !strcmp(skip_params(1 + cp), "f")) {	/* XTQFMTKEYS */
 		++cp;
 		okay = True;
 		ival = parse_int_param(&cp);
-#define GET_MOD_FKEYS(field) xw->keyboard.modify_now.field
-#define FMT_MOD_FKEYS(field) sprintf(reply, ">%d;%dm", ival, GET_MOD_FKEYS(field))
+
+#define GET_FMT_FKEYS(field) xw->keyboard.format_now.field
+#define FMT_FMT_FKEYS(field) sprintf(reply, ">%d;%dm", ival, GET_FMT_FKEYS(field))
+
 		switch (ival) {
-		case 0:
+		case modifyKeyboard:
+		    FMT_FMT_FKEYS(allow_keys);
+		    break;
+		case modifyCursorKeys:
+		    FMT_FMT_FKEYS(cursor_keys);
+		    break;
+		case modifyFunctionKeys:
+		    FMT_FMT_FKEYS(function_keys);
+		    break;
+		case modifyKeypadKeys:
+		    FMT_FMT_FKEYS(keypad_keys);
+		    break;
+		case modifyModifierKeys:
+		    FMT_FMT_FKEYS(modify_keys);
+		    break;
+		case modifyOtherKeys:
+		    FMT_FMT_FKEYS(other_keys);
+		    break;
+		case modifySpecialKeys:
+		    FMT_FMT_FKEYS(special_keys);
+		    break;
+		default:
+		    okay = False;
+		    break;
+		}
+	    } else if (*cp == '>' && !strcmp(skip_params(1 + cp), "m")) {	/* XTQMODKEYS */
+		++cp;
+		okay = True;
+		ival = parse_int_param(&cp);
+
+#define GET_IGN_FKEYS(field) xw->keyboard.ignore_now.field
+#define GET_MOD_FKEYS(field) xw->keyboard.modify_now.field
+#define FMT_MOD_FKEYS(field) { \
+		if (GET_IGN_FKEYS(field)) \
+		    sprintf(reply, ">%d;%d:%dm", ival, \
+			    GET_MOD_FKEYS(field), \
+			    GET_IGN_FKEYS(field)); \
+		else \
+		    sprintf(reply, ">%d;%dm", ival, \
+			    GET_MOD_FKEYS(field)); \
+		} while (0);
+
+		switch (ival) {
+		case modifyKeyboard:
 		    FMT_MOD_FKEYS(allow_keys);
 		    break;
-		case 1:
+		case modifyCursorKeys:
 		    FMT_MOD_FKEYS(cursor_keys);
 		    break;
-		case 2:
+		case modifyFunctionKeys:
 		    FMT_MOD_FKEYS(function_keys);
 		    break;
-		case 4:
+		case modifyKeypadKeys:
+		    FMT_MOD_FKEYS(keypad_keys);
+		    break;
+		case modifyModifierKeys:
+		    FMT_MOD_FKEYS(modify_keys);
+		    break;
+		case modifyOtherKeys:
 		    FMT_MOD_FKEYS(other_keys);
+		    break;
+		case modifySpecialKeys:
+		    FMT_MOD_FKEYS(special_keys);
 		    break;
 		default:
 		    okay = False;
@@ -5145,6 +5173,7 @@ do_dcs(XtermWidget xw, Char *dcsbuf, size_t dcslen)
 			} else {
 			    XKeyEvent event;
 			    memset(&event, 0, sizeof(event));
+			    event.type = KeyPress;
 			    event.state = state;
 			    Input(xw, &event, False);
 			}
@@ -6581,7 +6610,7 @@ validProgram(const char *pathname)
 	&& strstr(pathname, "/..") == NULL
 	&& stat(pathname, &sb) == 0
 	&& (sb.st_mode & S_IFMT) == S_IFREG
-	&& (sb.st_mode & S_IXOTH) != 0) {
+	&& access(pathname, F_OK | X_OK) == 0) {
 	result = True;
     }
     return result;
@@ -8047,15 +8076,14 @@ xtermReportSGR(XtermWidget xw, XTermRect *value)
 {
     TScreen *screen = TScreenOf(xw);
     char reply[BUFSIZ];
-    CellData working;
+    size_t cell_size = CellDataSize(screen);
+    CellData *working = calloc(1, cell_size);
     int row, col;
     Boolean first = True;
 
-    TRACE(("xtermReportSGR %d,%d - %d,%d\n",
-	   value->top, value->left,
-	   value->bottom, value->right));
+    if (working == NULL)
+	return;
 
-    memset(&working, 0, sizeof(working));
     for (row = value->top - 1; row < value->bottom; ++row) {
 	LineData *ld = getLineData(screen, row);
 	if (ld == NULL)
@@ -8063,31 +8091,32 @@ xtermReportSGR(XtermWidget xw, XTermRect *value)
 	for (col = value->left - 1; col < value->right; ++col) {
 	    if (first) {
 		first = False;
-		saveCellData(screen, &working, 0, ld, NULL, col);
+		saveCellData(screen, working, 0, ld, NULL, col);
 	    }
-	    working.attribs &= ld->attribs[col];
+	    working->attribs &= ld->attribs[col];
 #if OPT_ISO_COLORS
-	    if (working.attribs & FG_COLOR
-		&& GetCellColorFG(working.color)
+	    if (working->attribs & FG_COLOR
+		&& GetCellColorFG(working->color)
 		!= GetCellColorFG(ld->color[col])) {
-		IAttrClr(working.attribs, FG_COLOR);
+		IAttrClr(working->attribs, FG_COLOR);
 	    }
-	    if (working.attribs & BG_COLOR
-		&& GetCellColorBG(working.color)
+	    if (working->attribs & BG_COLOR
+		&& GetCellColorBG(working->color)
 		!= GetCellColorBG(ld->color[col])) {
-		IAttrClr(working.attribs, BG_COLOR);
+		IAttrClr(working->attribs, BG_COLOR);
 	    }
 #endif
 	}
     }
     xtermFormatSGR(xw, reply,
-		   working.attribs,
-		   GetCellColorFG(working.color),
-		   GetCellColorBG(working.color));
+		   working->attribs,
+		   GetCellColorFG(working->color),
+		   GetCellColorBG(working->color));
     unparseputc1(xw, ANSI_CSI);
     unparseputs(xw, reply);
     unparseputc(xw, 'm');
     unparse_end(xw);
+    free(working);
 }
 
 void
