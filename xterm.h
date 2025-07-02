@@ -1,4 +1,4 @@
-/* $XTermId: xterm.h,v 1.964 2025/04/08 07:36:09 tom Exp $ */
+/* $XTermId: xterm.h,v 1.968 2025/06/23 23:31:45 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -1075,7 +1075,7 @@ extern void InitLocatorFilter (XtermWidget /* w */);
 #if OPT_FOCUS_EVENT
 extern void SendFocusButton(XtermWidget /* xw */, XFocusChangeEvent * /* event */);
 #else
-#define SendFocusBotton(xw, event) /* nothing */
+#define SendFocusButton(xw, event) /* nothing */
 #endif
 
 #if OPT_PASTE64
@@ -1157,7 +1157,6 @@ extern void restoreCharsets (TScreen * /* screen */, const DECNRCM_codes * /* so
 extern void saveCharsets (TScreen * /* screen */, DECNRCM_codes * /* target */);
 extern void set_max_col(TScreen * /* screen */, int /* cols */);
 extern void set_max_row(TScreen * /* screen */, int /* rows */);
-extern void unparse_disallowed_ops (XtermWidget /* xw */, char * /* value */);
 extern void unparse_end (XtermWidget /* xw */);
 extern void unparseputc (XtermWidget /* xw */, int /* c */);
 extern void unparseputc1 (XtermWidget /* xw */, int /* c */);
@@ -1184,6 +1183,11 @@ extern TInput *lookupTInput (XtermWidget /* xw */, Widget /* w */);
 extern void SGR_Background (XtermWidget /* xw */, int /* color */);
 extern void SGR_Foreground (XtermWidget /* xw */, int /* color */);
 extern void setExtendedColors (XtermWidget /* xw */);
+#endif
+
+#if OPT_QUERY_ALLOW
+extern void unparse_disallowed_ops (XtermWidget /* xw */, char * /* value */);
+extern void unparse_allowable_ops (XtermWidget /* xw */, char * /* value */);
 #endif
 
 #ifdef NO_LEAKS
@@ -1344,7 +1348,6 @@ extern void Bell (XtermWidget /* xw */, int /* which */, int /* percent */);
 extern void ChangeGroup(XtermWidget /* xw */, const char * /* attribute */, char * /* value */);
 extern void ChangeIconName (XtermWidget /* xw */, char * /* name */);
 extern void ChangeTitle (XtermWidget /* xw */, char * /* name */);
-extern void ChangeXprop (char * /* name */);
 extern GCC_NORETURN void Cleanup (int /* code */);
 extern void HandleBellPropertyChange   PROTO_XT_EV_HANDLER_ARGS;
 extern void HandleEightBitKeyPressed   PROTO_XT_ACTIONS_ARGS;
