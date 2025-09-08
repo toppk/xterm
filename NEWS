@@ -1,17 +1,23 @@
 The NEWS file was generated from xterm.log.html, which serves as the changelog
 for xterm.
 --------------------------------------------------------------------------------
-                            Patch #401 - 2025/07/02
+                            Patch #402 - 2025/09/08
 
-     * adjust  reported  window-position by the shell window's border with
-       in XTWINOPS 13, for better match with the position set via XTWINOPS
-       3, fixing a mismatch seen with esctest.
-     * improve ifdef'ing of infrequently-configured features.
-     * add vttests/query-allowed.pl, to illustrate OSC 60, 61, and 62.
-     * add OSC 62, to provide a list of features which can be specified to
-       be disabled/enabled via resource settings or menus.
-     * restore  a  check needed for Debian #1084794, which was lost in the
-       changes for patch #400 (report by Sean C Farley).
-     * correct  spelling  for  "allowWindowOps"  in  OSC  61. The original
-       spelling "allowWinOps" is still accepted.
+     * revise  a correction for HLS to RGB from patch #385 to avoid losing
+       precision (report/patch by István Kopft).
+     * extend  special  case for line-drawing characters in glyphs 1-31 to
+       work with TrueType fonts (report/testcase by Jens Schweikhardt).
+     * modify wcwidth.c to treat Emoji codes as double-width.
+     * add configure option --with-xterm-kbs as in ncurses, to provide for
+       platform-based  default  value  for  the  erase  key  definition in
+       terminfo.
+     * modify DA1 to report extension code 17 with VT320.
+     * simplify CursorBack and related cursor-movement functions.
+     * change  names  of  experimental ifdef's such as xmc-glitch to begin
+       with "EXP_", and consistently use fallbacks in ptyx.h
+     * expanded section of manpage dealing with select/paste.
+     * amend  patch #392 changes for accepting an 8-bit ST to make this an
+       experimental feature limited to the SOS table when in UTF-8 mode.
+     * update precompose.c based on Unicode 16.0
+     * add a null-pointer check in ScrnWriteText (Debian #1110769).
 
