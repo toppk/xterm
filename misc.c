@@ -1,4 +1,4 @@
-/* $XTermId: misc.c,v 1.1123 2025/06/23 23:59:35 tom Exp $ */
+/* $XTermId: misc.c,v 1.1125 2025/10/19 18:41:26 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -6160,6 +6160,7 @@ ChangeGroup(XtermWidget xw, const char *attribute, char *value)
      */
     titleIsUTF8 = isValidUTF8((Char *) value);
     if (IsSetUtf8Title(xw) && titleIsUTF8) {
+	TScreen *screen = TScreenOf(xw);
 	char *testc = malloc(strlen(value) + 1);
 	Char *nextc = (Char *) value;
 	Boolean ok8bit = True;
@@ -6175,7 +6176,7 @@ ChangeGroup(XtermWidget xw, const char *attribute, char *value)
 		nextc = convertFromUTF8(nextc, &ch);
 		if (ch > 255) {
 		    ok8bit = False;
-		} else if (!IsLatin1(ch)) {
+		} else if (!IsLatin1(screen, ch)) {
 		    ch = OnlyLatin1(ch);
 		}
 		*lastc++ = (Char) ch;
@@ -6834,7 +6835,7 @@ xtermSetenv(const char *var, const char *value)
 	    if (need > have) {
 		char **newenv;
 		newenv = TypeMallocN(char *, need);
-		if (newenv == 0) {
+		if (newenv == NULL) {
 		    xtermWarning("Cannot increase environment\n");
 		    return;
 		}
@@ -6848,7 +6849,7 @@ xtermSetenv(const char *var, const char *value)
 	}
 
 	environ[found] = malloc(2 + len + strlen(value));
-	if (environ[found] == 0) {
+	if (environ[found] == NULL) {
 	    xtermWarning("Cannot allocate environment %s\n", var);
 	    return;
 	}
@@ -6868,7 +6869,7 @@ xtermUnsetenv(const char *var)
 	int ignore;
 	int item = findEnv(var, &ignore);
 	if (item >= 0) {
-	    while ((environ[item] = environ[item + 1]) != 0) {
+	    while ((environ[item] = environ[item + 1]) != NULL) {
 		++item;
 	    }
 	}
@@ -7294,9 +7295,9 @@ xtermEnvUTF8(void)
 	    for (n = 0; locale[n] != 0; ++n) {
 		locale[n] = x_toupper(locale[n]);
 	    }
-	    if (strstr(locale, "UTF-8") != 0)
+	    if (strstr(locale, "UTF-8") != NULL)
 		result = True;
-	    else if (strstr(locale, "UTF8") != 0)
+	    else if (strstr(locale, "UTF8") != NULL)
 		result = True;
 	    free(locale);
 	}

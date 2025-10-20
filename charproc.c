@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.2095 2025/08/25 08:22:22 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2100 2025/10/19 23:23:40 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -1771,7 +1771,7 @@ static DECNRCM_codes
 current_charset(TScreen *screen, int value)
 {
     DECNRCM_codes result = nrc_ASCII;
-    if (IsLatin1(value)) {
+    if (IsLatin1(screen, value)) {
 	if (screen->curss != 0) {
 	    result = screen->gsets[screen->curss];
 	} else if (value >= 0x80) {
@@ -5653,7 +5653,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 		 */
 		if (nparam > 0
 		    && ((value >= 256 && CharWidth(screen, value) > 0)
-			|| IsLatin1(value))) {
+			|| IsLatin1(screen, value))) {
 		    xtermParseRect(xw, ParamPair(1), &myRect);
 		    ScrnFillRectangle(xw, &myRect,
 				      value, current_charset(screen, value),
@@ -10212,22 +10212,24 @@ ParseList(const char **source)
 static void
 set_flags_from_list(char *target,
 		    const char *source,
-		    const FlagList * list)
+		    const FlagList * list,
+		    Bool allowNumber)
 {
     Cardinal n;
 
     while (!IsEmpty(source)) {
-	char *next = ParseList(&source);
+	char *next_start = ParseList(&source);
+	char *next = next_start;
 	Boolean found = False;
-	char flag = 1;
+	Boolean flag = True;
 
 	if (next == NULL)
 	    break;
 	if (*next == '~') {
-	    flag = 0;
+	    flag = False;
 	    next++;
 	}
-	if (isdigit(CharOf(*next))) {
+	if (allowNumber && isdigit(CharOf(*next))) {
 	    char *temp;
 	    int value = (int) strtol(next, &temp, 0);
 	    if (!FullS2L(next, temp)) {
@@ -10237,7 +10239,8 @@ set_flags_from_list(char *target,
 		    if (list[n].code == value) {
 			target[value] = flag;
 			found = True;
-			TRACE(("...found %s (%d)\n", list[n].name, value));
+			TRACE(("...set %s (%d) %s\n",
+			       list[n].name, value, BtoS(flag)));
 			break;
 		    }
 		}
@@ -10248,14 +10251,15 @@ set_flags_from_list(char *target,
 		    int value = list[n].code;
 		    target[value] = flag;
 		    found = True;
-		    TRACE(("...found %s (%d)\n", list[n].name, value));
+		    TRACE(("...set %s (%d) %s\n",
+			   list[n].name, value, BtoS(flag)));
 		}
 	    }
 	}
 	if (!found) {
 	    xtermWarning("Unrecognized keyword: %s\n", next);
 	}
-	free(next);
+	free(next_start);
     }
 }
 
@@ -11098,37 +11102,43 @@ VTInitialize(Widget wrequest,
 
     set_flags_from_list(screen->disallow_color_ops,
 			screen->disallowedColorOps,
-			tblColorOps);
+			tblColorOps,
+			False);
 
     init_Sres(screen.disallowedFontOps);
 
     set_flags_from_list(screen->disallow_font_ops,
 			screen->disallowedFontOps,
-			tblFontOps);
+			tblFontOps,
+			False);
 
     init_Sres(screen.disallowedMouseOps);
 
     set_flags_from_list(screen->disallow_mouse_ops,
 			screen->disallowedMouseOps,
-			tblMouseOps);
+			tblMouseOps,
+			False);
 
     init_Sres(screen.disallowedPasteOps);
 
     set_flags_from_list(screen->disallow_paste_ops,
 			screen->disallowedPasteOps,
-			tblPasteOps);
+			tblPasteOps,
+			False);
 
     init_Sres(screen.disallowedTcapOps);
 
     set_flags_from_list(screen->disallow_tcap_ops,
 			screen->disallowedTcapOps,
-			tblTcapOps);
+			tblTcapOps,
+			False);
 
     init_Sres(screen.disallowedWinOps);
 
     set_flags_from_list(screen->disallow_win_ops,
 			screen->disallowedWinOps,
-			tblWindowOps);
+			tblWindowOps,
+			True);
 
     init_Sres(screen.default_string);
     init_Sres(screen.eightbit_select_types);
@@ -11149,7 +11159,8 @@ VTInitialize(Widget wrequest,
     if (!IsEmpty(screen->colorEvents)) {
 	set_flags_from_list(screen->color_events,
 			    screen->colorEvents,
-			    tblColorEvents);
+			    tblColorEvents,
+			    False);
     }
 #if OPT_SCROLL_LOCK
     screen->allowScrollLock = screen->allowScrollLock0;
@@ -14867,14 +14878,10 @@ set_cursor_gcs(XtermWidget xw)
 	setCgsFore(xw, win, gcVTcursFilled, xx);
 	setCgsBack(xw, win, gcVTcursFilled, fg);
 
-	if (screen->always_highlight) {
-	    /* both GC's use the same color */
-	    setCgsFore(xw, win, gcVTcursReverse, bg);
-	    setCgsBack(xw, win, gcVTcursReverse, cc);
-	} else {
-	    setCgsFore(xw, win, gcVTcursReverse, bg);
-	    setCgsBack(xw, win, gcVTcursReverse, cc);
-	}
+	/* both GC's use the same color */
+	setCgsFore(xw, win, gcVTcursReverse, bg);
+	setCgsBack(xw, win, gcVTcursReverse, cc);
+
 	set_cursor_outline_gc(xw, screen->always_highlight, fg, bg, cc);
 	changed = True;
 	FreeMarkGCs(xw);
