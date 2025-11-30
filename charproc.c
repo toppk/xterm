@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.2100 2025/10/19 23:23:40 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2104 2025/11/28 12:51:20 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -563,7 +563,7 @@ static XtResource xterm_resources[] =
 
 #if OPT_BLINK_CURS
     Bres(XtNcursorBlinkXOR, XtCCursorBlinkXOR, screen.cursor_blink_xor, True),
-    Sres(XtNcursorBlink, XtCCursorBlink, screen.cursor_blink_s, "false"),
+    Sres(XtNcursorBlink, XtCCursorBlink, screen.cursor_blink_s, DEF_CURSOR_BLINK),
 #endif
     Bres(XtNcursorUnderLine, XtCCursorUnderLine, screen.cursor_underline, False),
     Bres(XtNcursorBar, XtCCursorBar, screen.cursor_bar, False),
@@ -780,22 +780,24 @@ static XtResource xterm_resources[] =
 #endif
 
 #if OPT_WIDE_CHARS
-    Bres(XtNcjkWidth, XtCCjkWidth, misc.cjk_width, False),
-    Bres(XtNmkWidth, XtCMkWidth, misc.mk_width, False),
     Bres(XtNprecompose, XtCPrecompose, screen.normalized_c, True),
     Bres(XtNutf8Latin1, XtCUtf8Latin1, screen.utf8_latin1, False),
     Bres(XtNutf8Weblike, XtCUtf8Weblike, screen.utf8_weblike, False),
     Bres(XtNvt100Graphics, XtCVT100Graphics, screen.vt100_graphics, True),
     Bres(XtNwideChars, XtCWideChars, screen.wide_chars, False),
     Ires(XtNcombiningChars, XtCCombiningChars, screen.max_combining, 2),
-    Ires(XtNmkSamplePass, XtCMkSamplePass, misc.mk_samplepass, 655),
-    Ires(XtNmkSampleSize, XtCMkSampleSize, misc.mk_samplesize, 65536),
     Sres(XtNutf8, XtCUtf8, screen.utf8_mode_s, "default"),
     Sres(XtNutf8Fonts, XtCUtf8Fonts, screen.utf8_fonts_s, "default"),
     Sres(XtNutf8Title, XtCUtf8Title, screen.utf8_title_s, "default"),
     Sres(XtNwideBoldFont, XtCWideBoldFont, misc.default_font.f_wb, DEFWIDEBOLDFONT),
     Sres(XtNwideFont, XtCWideFont, misc.default_font.f_w, DEFWIDEFONT),
     Sres(XtNutf8SelectTypes, XtCUtf8SelectTypes, screen.utf8_select_types, NULL),
+#endif
+#if OPT_SYS_WCWIDTH
+    Bres(XtNcjkWidth, XtCCjkWidth, misc.cjk_width, False),
+    Bres(XtNmkWidth, XtCMkWidth, misc.mk_width, False),
+    Ires(XtNmkSamplePass, XtCMkSamplePass, misc.mk_samplepass, 655),
+    Ires(XtNmkSampleSize, XtCMkSampleSize, misc.mk_samplesize, 65536),
 #endif
 
 #if OPT_LUIT_PROG
@@ -11595,6 +11597,8 @@ VTInitialize(Widget wrequest,
 
     init_Bres(screen.vt100_graphics);
     init_Bres(screen.wide_chars);
+
+#if OPT_SYS_WCWIDTH
     init_Bres(misc.mk_width);
     init_Bres(misc.cjk_width);
 
@@ -11610,6 +11614,7 @@ VTInitialize(Widget wrequest,
 	wnew->misc.mk_samplepass = wnew->misc.mk_samplesize;
     if (wnew->misc.mk_samplepass < 0)
 	wnew->misc.mk_samplepass = 0;
+#endif
 
     if (TScreenOf(request)->utf8_mode) {
 	TRACE(("setting wide_chars on\n"));
@@ -11618,7 +11623,7 @@ VTInitialize(Widget wrequest,
 	TRACE(("setting utf8_mode to 0\n"));
 	screen->utf8_mode = uFalse;
     }
-    mk_wcwidth_init(screen->utf8_mode);
+    XTermWcInit(screen->utf8_mode);
     TRACE(("initialized UTF-8 mode to %d\n", screen->utf8_mode));
 
 #if OPT_MINI_LUIT
@@ -13495,6 +13500,7 @@ ShowCursor(XtermWidget xw)
     TScreen *screen = TScreenOf(xw);
     XTermDraw params;
     IChar base;
+    Char size;
     unsigned flags;
     CellColor fg_bg = initCColor;
     GC currentGC;
@@ -13563,6 +13569,9 @@ ShowCursor(XtermWidget xw)
     if (base == 0) {
 	base = ' ';
     }
+
+    SelectSize(ld, cursor_col, base, size);
+
 #if OPT_ISO_COLORS
 #if EXP_BOGUS_FG
     /*
@@ -13844,7 +13853,7 @@ ShowCursor(XtermWidget xw)
 
 	    drawXtermText(&params,
 			  currentGC, x, y,
-			  &base, 1);
+			  &base, &size, 1);
 
 #if OPT_WIDE_CHARS
 	    if_OPT_WIDE_CHARS(screen, {
@@ -13852,14 +13861,15 @@ ShowCursor(XtermWidget xw)
 
 		/* *INDENT-EQLS* */
 		params.draw_flags = NOBACKGROUND;
-		params.on_wide    = isWide((int) base);
+		params.on_wide    = size > 1;
 
 		for_each_combData(off, ld) {
 		    if (!(ld->combData[off][my_col]))
 			break;
+		    size = 0;
 		    drawXtermText(&params,
 				  currentGC, x, y,
-				  ld->combData[off] + my_col, 1);
+				  ld->combData[off] + my_col, &size, 1);
 		}
 	    });
 #endif
@@ -13894,6 +13904,7 @@ HideCursor(XtermWidget xw)
     GC currentGC;
     int x, y;
     IChar base;
+    Char size;
     unsigned flags;
     CellColor fg_bg = initCColor;
     Bool in_selection;
@@ -13946,6 +13957,9 @@ HideCursor(XtermWidget xw)
     if (base == 0) {
 	base = ' ';
     }
+
+    SelectSize(ld, cursor_col, base, size);
+
 #if EXP_BOGUS_FG
     /*
      * If the cursor happens to be on blanks, and we have not set both
@@ -14022,7 +14036,7 @@ HideCursor(XtermWidget xw)
 
     drawXtermText(&params,
 		  currentGC, x, y,
-		  &base, 1);
+		  &base, &size, 1);
 
 #if OPT_WIDE_CHARS
     if_OPT_WIDE_CHARS(screen, {
@@ -14030,14 +14044,15 @@ HideCursor(XtermWidget xw)
 
 	/* *INDENT-EQLS* */
 	params.draw_flags  = NOBACKGROUND;
-	params.on_wide     = isWide((int) base);
+	params.on_wide     = size > 1;
 
 	for_each_combData(off, ld) {
 	    if (!(ld->combData[off][my_col]))
 		break;
+	    size = 0;
 	    drawXtermText(&params,
 			  currentGC, x, y,
-			  ld->combData[off] + my_col, 1);
+			  ld->combData[off] + my_col, &size, 1);
 	}
     });
 #endif
