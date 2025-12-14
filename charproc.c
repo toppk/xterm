@@ -1,4 +1,4 @@
-/* $XTermId: charproc.c,v 1.2104 2025/11/28 12:51:20 tom Exp $ */
+/* $XTermId: charproc.c,v 1.2107 2025/12/12 20:52:47 tom Exp $ */
 
 /*
  * Copyright 1999-2024,2025 by Thomas E. Dickey
@@ -6033,7 +6033,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    break;
 #endif
 
-	case CASE_XTERM_PUSH_SGR:
+	case CASE_XTERM_PUSH_SGR:	/* XTPUSHSGR */
 	    TRACE(("CASE_XTERM_PUSH_SGR\n"));
 	    value = 0;
 	    if (nparam == 0 || (nparam == 1 && GetParam(0) == DEFAULT)) {
@@ -6058,20 +6058,20 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    ResetState(sp);
 	    break;
 
-	case CASE_XTERM_REPORT_SGR:
+	case CASE_XTERM_REPORT_SGR:	/* XTREPORTSGR */
 	    TRACE(("CASE_XTERM_REPORT_SGR\n"));
 	    xtermParseRect(xw, ParamPair(0), &myRect);
 	    xtermReportSGR(xw, &myRect);
 	    ResetState(sp);
 	    break;
 
-	case CASE_XTERM_POP_SGR:
+	case CASE_XTERM_POP_SGR:	/* XTPOPSGR */
 	    TRACE(("CASE_XTERM_POP_SGR\n"));
 	    xtermPopSGR(xw);
 	    ResetState(sp);
 	    break;
 
-	case CASE_XTERM_PUSH_COLORS:
+	case CASE_XTERM_PUSH_COLORS:	/* XTPUSHCOLORS */
 	    TRACE(("CASE_XTERM_PUSH_COLORS\n"));
 	    if (nparam == 0) {
 		xtermPushColors(xw, DEFAULT);
@@ -6083,7 +6083,7 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    ResetState(sp);
 	    break;
 
-	case CASE_XTERM_POP_COLORS:
+	case CASE_XTERM_POP_COLORS:	/* XTPOPCOLORS */
 	    TRACE(("CASE_XTERM_POP_COLORS\n"));
 	    if (nparam == 0) {
 		xtermPopColors(xw, DEFAULT);
@@ -6095,13 +6095,13 @@ doparsing(XtermWidget xw, unsigned c, struct ParseState *sp)
 	    ResetState(sp);
 	    break;
 
-	case CASE_XTERM_REPORT_COLORS:
+	case CASE_XTERM_REPORT_COLORS:	/* XTREPORTCOLORS */
 	    TRACE(("CASE_XTERM_REPORT_COLORS\n"));
 	    xtermReportColors(xw);
 	    ResetState(sp);
 	    break;
 
-	case CASE_XTERM_TITLE_STACK:
+	case CASE_XTERM_TITLE_STACK:	/* XTTITLEPOS */
 	    xtermReportTitleStack(xw);
 	    ResetState(sp);
 	    break;
@@ -13861,7 +13861,7 @@ ShowCursor(XtermWidget xw)
 
 		/* *INDENT-EQLS* */
 		params.draw_flags = NOBACKGROUND;
-		params.on_wide    = size > 1;
+		params.on_wide    = SelectedSize(size) > 1;
 
 		for_each_combData(off, ld) {
 		    if (!(ld->combData[off][my_col]))
@@ -13960,12 +13960,12 @@ HideCursor(XtermWidget xw)
 
     SelectSize(ld, cursor_col, base, size);
 
+#if OPT_ISO_COLORS
 #if EXP_BOGUS_FG
     /*
      * If the cursor happens to be on blanks, and we have not set both
      * foreground and background color, do not treat it as a colored cell.
      */
-#if OPT_ISO_COLORS
     if (base == ' ') {
 	if ((flags & (FG_COLOR | BG_COLOR)) == BG_COLOR) {
 	    TRACE(("HideCursor - do not treat as a colored cell\n"));
@@ -14044,7 +14044,7 @@ HideCursor(XtermWidget xw)
 
 	/* *INDENT-EQLS* */
 	params.draw_flags  = NOBACKGROUND;
-	params.on_wide     = size > 1;
+	params.on_wide     = SelectedSize(size) > 1;
 
 	for_each_combData(off, ld) {
 	    if (!(ld->combData[off][my_col]))
