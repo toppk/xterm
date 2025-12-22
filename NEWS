@@ -1,11 +1,10 @@
 The NEWS file was generated from xterm.log.html, which serves as the changelog
 for xterm.
 --------------------------------------------------------------------------------
-                            Patch #405 - 2025/12/14
+                            Patch #406 - 2025/12/21
 
-     * correct  sign-extension  in  drawing  changes  made  in  patch #404
-       (Debian #1122519)
-     * further  improvements to limit-checking for mouse button and motion
-       events (report by James Holderness).
-     * correct index expression when handling overflow of title stack.
+     * add   option   -emoji_width   and   resource  emojiWidth  to  allow
+       enabling/disabling  VS15/VS16  feature  introduced  in  patch  #404
+       (Debian #1123509). Also, work around display issues by changing the
+       filler character for VS16.
 
