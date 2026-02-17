@@ -1,7 +1,7 @@
-/* $XTermId: util.c,v 1.968 2025/12/21 22:07:19 tom Exp $ */
+/* $XTermId: util.c,v 1.971 2026/02/16 22:05:47 tom Exp $ */
 
 /*
- * Copyright 1999-2024,2025 by Thomas E. Dickey
+ * Copyright 1999-2025,2026 by Thomas E. Dickey
  *
  *                         All Rights Reserved
  *
@@ -2069,8 +2069,8 @@ do_extra_scroll(XtermWidget xw, Bool trimmed)
 	    for (row = 0; row < screen->max_row; ++row) {
 		Boolean hasData = row_has_data(screen, row);
 		if (hasData || hadData) {
-		    LineData *dst = addScrollback(screen);
 		    LineData *src = getLineData(screen, row);
+		    LineData *dst = addScrollbackForLine(screen, src);
 		    copyLineData(dst, src);
 		    IncrementSavedLines(1);
 		}
@@ -4591,10 +4591,15 @@ drawXtermText(const XTermDraw * params,
 				      (unsigned) (last - first));
 		}
 #if OPT_WIDE_CHARS
-		if (ch_width <= 0 && ch < 32)
+		if (ch_width <= 0 && ch < 32) {
 		    ch_width = 1;	/* special case for line-drawing */
-		else if (ch_width < 0)
+		} else if (ch_width < 0) {
 		    ch_width = 1;	/* special case for combining char */
+		} else if (ch_width == 0
+			   && ch > 255
+			   && !mk_is_combining((wchar_t) ch)) {
+		    ch_width = 1;
+		}
 		if (ch > 255 && (part = ucs2dec(screen, ch)) < 32) {
 		    xtermDrawBoxChar(&recur, part, gc, x, y, 1, False);
 		} else if (!ucs_workaround(&recur, ch, gc, x, y)) {
