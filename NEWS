@@ -1,13 +1,10 @@
 The NEWS file was generated from xterm.log.html, which serves as the changelog
 for xterm.
 --------------------------------------------------------------------------------
-                            Patch #408 - 2026/04/12
+                            Patch #409 - 2026/04/13
 
-     * fix some gcc, cppcheck, clang and coverity warnings.
-     * fix  a  regression  in patch #404 which prevented key-press/release
-       events from working with selection-related actions (report by Julio
-       Bacel).
-     * improve feature which retains selection/highlighting when screen is
-       scrolled (Debian #1128961, cf Debian #291787).
-     * fill in a few more special cases for Debian #1123877.
+     * correct one of the special cases added for Debian #1123877 in patch
+       #408 (report by H Merijn Brand).
+     * update  version  for  Extended  Window  Manager  Hints  (EWMH),  in
+       manpage.
 
