@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+# Build a deterministic, incremental Git history from Thomas Dickey's xterm
+# release tarball and patch archive.
+
+set -euo pipefail
+unset POSIXLY_CORRECT
+
+readonly DEFAULT_ARCHIVE_URL="https://invisible-mirror.net/archives/xterm"
+readonly DEFAULT_PATCH_URL="${DEFAULT_ARCHIVE_URL}/patches"
+readonly FIRST_VERSION=223
+readonly UPSTREAM_REF="refs/heads/xterm-upstream"
+readonly TAG_PREFIX="refs/tags/upstream/xterm-"
+
+archive_url=${XTERM_ARCHIVE_URL:-$DEFAULT_ARCHIVE_URL}
+patch_url=${XTERM_PATCH_URL:-$DEFAULT_PATCH_URL}
+target_version=
+offline=false
+
+usage() {
+    sed -n 's/^# Usage: //p' <<'EOF'
+# Usage: tools/import-xterm-history [--to VERSION] [--offline]
+EOF
+}
+
+die() {
+    printf 'import-xterm-history: %s\n' "$*" >&2
+    exit 1
+}
+
+say() {
+    printf '%s\n' "$*" >&2
+}
+
+while (($#)); do
+    case $1 in
+        --to)
+            (($# >= 2)) || die "--to requires a version"
+            target_version=$2
+            shift 2
+            ;;
+        --offline)
+            offline=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            die "unknown argument: $1"
+            ;;
+    esac
+done
+
+if [[ -n $target_version && ! $target_version =~ ^[0-9]+$ ]]; then
+    die "version must be an integer"
+fi
+if [[ -n $target_version ]] && ((target_version < FIRST_VERSION)); then
+    die "the importable history begins at xterm-${FIRST_VERSION}"
+fi
+
+for command_name in awk curl date diff dirname git grep gzip iconv mkdir mktemp \
+    mv pandoc patch rm sed sha256sum sort tar; do
+    command -v "$command_name" >/dev/null 2>&1 || die "required command not found: $command_name"
+done
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+project_dir=$(cd -- "$script_dir/.." && pwd -P)
+if ! repo=$(git -C "$project_dir" rev-parse --show-toplevel 2>/dev/null); then
+    say "Initializing Git repository in $project_dir"
+    git init -q "$project_dir" || die "could not initialize $project_dir"
+    repo=$project_dir
+fi
+[[ $repo == "$project_dir" ]] ||
+    die "the importer must live in the repository's top-level tools directory"
+git_dir=$(git -C "$repo" rev-parse --absolute-git-dir)
+cache="$repo/upstream"
+mkdir -p "$cache/patches" "$cache/tarballs"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/xterm-import.XXXXXXXX")
+cleanup() {
+    rm -rf -- "$tmp"
+}
+trap cleanup EXIT HUP INT TERM
+
+download() {
+    local url=$1 destination=$2
+    if [[ -f $destination ]]; then
+        return
+    fi
+    $offline && die "not cached for offline import: $destination"
+    say "Downloading $url"
+    curl --fail --location --retry 3 --silent --show-error \
+        --output "$destination.part" "$url"
+    mv -- "$destination.part" "$destination"
+}
+
+index_file="$cache/patches/index.html"
+if ! $offline; then
+    say "Refreshing patch index"
+    curl --fail --location --retry 3 --silent --show-error \
+        --output "$index_file.part" "${patch_url}/"
+    mv -- "$index_file.part" "$index_file"
+fi
+[[ -s $index_file ]] || die "patch index is unavailable: $index_file"
+
+mapfile -t remote_versions < <(
+    sed -n 's/.*href="xterm-\([0-9][0-9]*\)\.patch\.gz".*/\1/p' "$index_file" |
+        sort -n -u
+)
+((${#remote_versions[@]})) || die "no patch versions found in $index_file"
+
+latest_remote=${remote_versions[${#remote_versions[@]}-1]}
+if [[ -z $target_version ]]; then
+    target_version=$latest_remote
+elif ((target_version > latest_remote)); then
+    die "requested xterm-${target_version}, but the archive ends at xterm-${latest_remote}"
+fi
+
+for ((version = FIRST_VERSION; version <= target_version; version++)); do
+    found=false
+    for remote_version in "${remote_versions[@]}"; do
+        if ((remote_version == version)); then
+            found=true
+            break
+        fi
+    done
+    $found || die "archive is missing xterm-${version}.patch.gz"
+done
+
+current_version=$((FIRST_VERSION - 1))
+parent=
+if git -C "$repo" show-ref --verify --quiet "$UPSTREAM_REF"; then
+    parent=$(git -C "$repo" rev-parse "$UPSTREAM_REF")
+    mapfile -t imported_versions < <(
+        git -C "$repo" for-each-ref --format='%(refname:strip=3)' \
+            "${TAG_PREFIX}*" | sed 's/^xterm-//' | sort -n
+    )
+    ((${#imported_versions[@]})) ||
+        die "branch 'xterm-upstream' exists without importer tags; refusing to modify it"
+    expected=$FIRST_VERSION
+    for version in "${imported_versions[@]}"; do
+        [[ $version =~ ^[0-9]+$ ]] || die "invalid importer tag version: $version"
+        ((version == expected)) || die "importer tags are not contiguous at xterm-${expected}"
+        expected=$((expected + 1))
+    done
+    current_version=${imported_versions[${#imported_versions[@]}-1]}
+    tagged_parent=$(git -C "$repo" rev-parse "${TAG_PREFIX}${current_version}")
+    [[ $parent == "$tagged_parent" ]] ||
+        die "branch 'xterm-upstream' is not at tag upstream/xterm-${current_version}"
+else
+    if git -C "$repo" for-each-ref --format='%(refname)' "${TAG_PREFIX}*" | grep -q .; then
+        die "importer tags exist but branch 'xterm-upstream' does not"
+    fi
+fi
+
+if ((current_version >= target_version)); then
+    say "Already at xterm-${current_version}; nothing to import."
+    exit 0
+fi
+
+tree_dir="$tmp/tree"
+reference_dir="$tmp/reference"
+index="$tmp/git-index"
+mkdir -p "$tree_dir"
+
+patch_path() {
+    printf '%s/patches/xterm-%s.patch.gz' "$cache" "$1"
+}
+
+tarball_path() {
+    printf '%s/tarballs/xterm-%s.tgz' "$cache" "$1"
+}
+
+fetch_patch() {
+    local version=$1 path
+    path=$(patch_path "$version")
+    download "${patch_url}/xterm-${version}.patch.gz" "$path"
+    gzip -t "$path" || die "invalid gzip file: $path"
+}
+
+fetch_tarball() {
+    local version=$1 path
+    path=$(tarball_path "$version")
+    download "${archive_url}/xterm-${version}.tgz" "$path"
+    gzip -t "$path" || die "invalid gzip file: $path"
+}
+
+extract_tarball() {
+    local version=$1 destination=$2 path
+    path=$(tarball_path "$version")
+    mkdir -p "$destination"
+    tar -xzf "$path" --strip-components=1 -C "$destination"
+}
+
+patch_date() {
+    local path=$1 created normalized
+    created=$(
+        gzip -dc "$path" |
+            awk '!found && /^# created  */ {
+                sub(/^# created  */, "")
+                print
+                found = 1
+            }'
+    )
+    [[ -n $created ]] || die "patch has no creation date: $path"
+    normalized=$(LC_ALL=C TZ=UTC date --date="$created" '+%Y-%m-%dT%H:%M:%SZ') ||
+        die "cannot parse patch creation date: $created"
+    printf '%s\n' "$normalized"
+}
+
+patch_strip_level() {
+    local path=$1 old_path components strip
+    old_path=$(
+        gzip -dc "$path" |
+            awk '!found && $1 == "---" && $2 != "/dev/null" {
+                print $2
+                found = 1
+            }'
+    )
+    [[ -n $old_path && $old_path == */* ]] ||
+        die "cannot determine path prefix in patch: $path"
+    strip=0
+    [[ $old_path == /* ]] && strip=1
+    old_path=${old_path#/}
+    IFS=/ read -r -a components <<<"$old_path"
+    ((${#components[@]} >= 2)) || die "invalid old path in patch: $old_path"
+    printf '%s\n' "$((${#components[@]} - 1 + strip))"
+}
+
+patch_without_manifest() {
+    local path=$1
+    gzip -dc "$path" |
+        awk '
+            /^Index:[[:space:]]/ {
+                name = $0
+                sub(/^Index:[[:space:]]*/, "", name)
+                skip = (name == "MANIFEST" || name ~ /\/MANIFEST$/)
+            }
+            !skip { print }
+        '
+}
+
+canonicalize_from_tarball() {
+    local version=$1
+    rm -rf -- "$reference_dir"
+    extract_tarball "$version" "$reference_dir"
+
+    # The patches establish the linear change history, but traditional diffs
+    # omit binary files, generated inventories and (occasionally) a packaging-
+    # time source correction.  Make the published release tarball canonical so
+    # every tag is exactly the corresponding upstream snapshot.
+    if ! diff -qr --no-dereference "$reference_dir" "$tree_dir" >/dev/null; then
+        say "Reconciling patch output with the published xterm-${version} tarball"
+    fi
+    rm -rf -- "$tree_dir"
+    mv -- "$reference_dir" "$tree_dir"
+}
+
+changelog_message() {
+    local version=$1 log_file="$tree_dir/xterm.log.html" section message
+    [[ -f $log_file ]] || die "xterm-${version} has no xterm.log.html"
+    section=$(
+        LC_ALL=C awk -v anchor="xterm_${version}" '
+            {
+                lower = tolower($0)
+                if (found && lower ~ /<h1/ && index(lower, anchor) == 0)
+                    exit
+                if (!found && lower ~ /<h1/ && index(lower, anchor) > 0)
+                    found = 1
+                if (found)
+                    print
+            }
+        ' "$log_file"
+    )
+    [[ -n $section ]] ||
+        die "xterm-${version} has no matching xterm.log.html section"
+    message=$(
+        printf '%s\n' "$section" |
+            pandoc --from=html --to=plain --wrap=none |
+            iconv -f UTF-8 -t ASCII//TRANSLIT
+    )
+    [[ $message == "Patch #${version} - "* ]] ||
+        die "unexpected xterm-${version} change-log heading"
+    if LC_ALL=C grep -q '[^[:print:][:space:]]' <<<"$message"; then
+        die "xterm-${version} change-log conversion is not ASCII"
+    fi
+    printf '%s\n' "$message"
+}
+
+write_commit() {
+    local version=$1 source_kind=$2 source_url=$3 source_file=$4
+    local commit_date digest tree commit message patch_digest tarball tarball_digest parent_arg=()
+    commit_date=$(patch_date "$(patch_path "$version")")
+    digest=$(sha256sum "$source_file")
+    digest=${digest%% *}
+
+    rm -f -- "$index"
+    if [[ -n $parent ]]; then
+        GIT_INDEX_FILE=$index git -C "$repo" read-tree "${parent}^{tree}"
+        parent_arg=(-p "$parent")
+    else
+        GIT_INDEX_FILE=$index git -C "$repo" read-tree --empty
+    fi
+    GIT_ATTR_NOSYSTEM=1 GIT_INDEX_FILE=$index \
+        git -c core.attributesFile=/dev/null -c core.autocrlf=false \
+            -c core.fileMode=true -c core.symlinks=true \
+            --git-dir="$git_dir" --work-tree="$tree_dir" add -A
+    tree=$(GIT_INDEX_FILE=$index git -C "$repo" write-tree)
+
+    message=$(changelog_message "$version")
+    message+=$'\n\n'
+    message+="Change-log: https://invisible-island.net/xterm/xterm.log.html#xterm_${version}"
+    message+=$'\n'
+    message+="Archive-source: ${source_url}"
+    message+=$'\n'
+    message+="SHA256: ${digest}"
+    if [[ $source_kind == "full snapshot" ]]; then
+        patch_digest=$(sha256sum "$(patch_path "$version")")
+        patch_digest=${patch_digest%% *}
+        message+=$'\n'
+        message+="Metadata-source: ${DEFAULT_PATCH_URL}/xterm-${version}.patch.gz"
+        message+=$'\n'
+        message+="Metadata-SHA256: ${patch_digest}"
+    else
+        tarball=$(tarball_path "$version")
+        tarball_digest=$(sha256sum "$tarball")
+        tarball_digest=${tarball_digest%% *}
+        message+=$'\n'
+        message+="Verified-against: ${DEFAULT_ARCHIVE_URL}/xterm-${version}.tgz"
+        message+=$'\n'
+        message+="Tarball-SHA256: ${tarball_digest}"
+    fi
+
+    commit=$(
+        printf '%s\n' "$message" |
+            GIT_AUTHOR_NAME='Thomas E. Dickey' \
+            GIT_AUTHOR_EMAIL='dickey@invisible-island.net' \
+            GIT_AUTHOR_DATE="$commit_date" \
+            GIT_COMMITTER_NAME='xterm archive importer' \
+            GIT_COMMITTER_EMAIL='xterm-import@localhost' \
+            GIT_COMMITTER_DATE="$commit_date" \
+            git -C "$repo" commit-tree "$tree" "${parent_arg[@]}"
+    )
+
+    {
+        printf 'start\n'
+        if [[ -n $parent ]]; then
+            printf 'update %s %s %s\n' "$UPSTREAM_REF" "$commit" "$parent"
+        else
+            printf 'create %s %s\n' "$UPSTREAM_REF" "$commit"
+        fi
+        printf 'create %s%s %s\n' "$TAG_PREFIX" "$version" "$commit"
+        printf 'prepare\ncommit\n'
+    } | git -C "$repo" update-ref --stdin >/dev/null
+
+    parent=$commit
+    current_version=$version
+    say "Imported xterm-${version} as ${commit:0:12}"
+}
+
+if ((current_version < FIRST_VERSION)); then
+    fetch_patch "$FIRST_VERSION"
+    fetch_tarball "$FIRST_VERSION"
+    extract_tarball "$FIRST_VERSION" "$tree_dir"
+    write_commit "$FIRST_VERSION" "full snapshot" \
+        "${DEFAULT_ARCHIVE_URL}/xterm-${FIRST_VERSION}.tgz" \
+        "$(tarball_path "$FIRST_VERSION")"
+else
+    git -C "$repo" archive "$parent" | tar -xf - -C "$tree_dir"
+fi
+
+for ((version = current_version + 1; version <= target_version; version++)); do
+    fetch_patch "$version"
+    strip_level=$(patch_strip_level "$(patch_path "$version")")
+    say "Applying xterm-${version}.patch.gz (-p${strip_level})"
+    patch_without_manifest "$(patch_path "$version")" |
+        LC_ALL=C patch --directory="$tree_dir" --strip="$strip_level" --batch \
+            --forward --no-backup-if-mismatch --silent
+
+    fetch_tarball "$version"
+    canonicalize_from_tarball "$version"
+
+    write_commit "$version" "patch" \
+        "${DEFAULT_PATCH_URL}/xterm-${version}.patch.gz" \
+        "$(patch_path "$version")"
+done
+
+say "Upstream history now ends at xterm-${current_version}."
