@@ -42,6 +42,9 @@ ASCII-converted section of `xterm.log.html` as the commit message.
 - Rebase impact: this is the mechanism that advances the upstream side of a
   rebase.
 - Rationale: upstream publishes a patch series rather than a Git repository.
+- Operator safety: `tools/import-xterm-history --help` contains the incremental
+  update, scratch reconstruction, cache recovery, and failure-resume runbook.
+  The importer also refuses to move `xterm-upstream` while it is checked out.
 - Detailed procedure: [UPSTREAM.md](UPSTREAM.md).
 
 ### D002: Organized repository layout

@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 # Build a deterministic, incremental Git history from Thomas Dickey's xterm
 # release tarball and patch archive.
+#
+# Operator invariants:
+#   * xterm-upstream and upstream/xterm-NNN tags are derived, pristine refs.
+#   * master is never read into, committed to, checked out, or modified here.
+#   * a normal run advances only missing patch levels; it does not rebuild 223+.
+#   * every imported tree is reconciled to its matching published tarball.
+#   * ref updates are atomic per patch level, so a failed run can be resumed.
+#
+# Run this command with --help before an update or history reconstruction.  The
+# built-in runbook documents the Patch #410 -> #411 case, scratch reconstruction,
+# cache recovery, archive assumptions, and the required master rebase.
 
 set -euo pipefail
 unset POSIXLY_CORRECT
@@ -17,8 +28,112 @@ target_version=
 offline=false
 
 usage() {
-    sed -n 's/^# Usage: //p' <<'EOF'
-# Usage: tools/import-xterm-history [--to VERSION] [--offline]
+    cat <<'EOF'
+Usage: tools/import-xterm-history [--to VERSION] [--offline]
+
+Build or incrementally advance the pristine xterm-upstream branch. The command
+never checks out a branch or changes the working tree.
+
+NORMAL UPDATE (FOR EXAMPLE, PATCH #410 TO PATCH #411)
+
+  1. Start on master with committed work. xterm-upstream must not be checked
+     out in any worktree.
+  2. Run:
+
+       tools/import-xterm-history
+
+     The importer reads the existing contiguous upstream/xterm-NNN tags, sees
+     that #410 is complete, and imports only #411 and any later published
+     patches. Use "--to 411" when deliberately stopping at #411 even if newer
+     patches exist.
+  3. Inspect the new ref before rebasing development:
+
+       git log --oneline --decorate upstream/xterm-410..xterm-upstream
+       git diff --stat upstream/xterm-410..upstream/xterm-411
+
+  4. Rebase and validate:
+
+       git switch master
+       git rebase xterm-upstream
+
+     Then update the explicit Patch-number baseline in README.md and DRIFT.md,
+     review every DRIFT.md entry, and run the GCC/Clang builds and tests.
+
+The importer updates only xterm-upstream and upstream/xterm-NNN tags. Never
+merge master, the organized tree, Meson files, or local fixes into that branch.
+
+FROM-SCRATCH RECONSTRUCTION
+
+The archive contains patches beginning at #201 but no matching #200 base
+snapshot. This is not a history-recovery project: reconstruction begins with
+the first usable full snapshot, xterm-223, then applies #224 onward.
+
+In an empty repository, place this script at tools/import-xterm-history and run
+it. It initializes Git if needed. To audit or repair an existing repository,
+reconstruct in a disposable directory first instead of deleting canonical refs:
+
+  1. Create an empty directory with a tools/ subdirectory and copy this script
+     there.
+  2. Run the copied script with "--to 410" (or the intended baseline).
+  3. Compare every reconstructed tag/tree and the final xterm-upstream ref with
+     the existing repository.
+  4. Preserve the old refs in a bundle or a clearly named backup namespace
+     before replacing anything. Replace canonical refs only after review.
+
+The ignored upstream/ cache may be copied into the scratch repository. For a
+strictly offline audit it may instead be symlinked; do not use a shared symlink
+for an online run because the importer refreshes the cached index. Hard links
+can fail when the scratch directory and repository are on different
+filesystems. With a complete cached index, patches, and tarballs, use --offline
+to prove the history can be reconstructed without the network.
+
+WHY BOTH PATCHES AND TARBALLS ARE REQUIRED
+
+Patch files provide the linear history, timestamps, and per-patch change-log
+sections. Traditional patches omit binary files, generated MANIFEST content,
+and occasional packaging-time corrections. For that reason the importer:
+
+  * applies each patch except its MANIFEST hunk;
+  * replaces the result with the matching full release tarball tree;
+  * records SHA-256 provenance for both artifacts; and
+  * converts that patch's xterm.log.html section to an ASCII commit message.
+
+Patch path prefixes changed historically; the importer derives the strip level
+from each patch rather than assuming one. Pandoc may report a Latin-1 fallback
+for a few old change-log sections (notably #232 and #233). That warning is
+expected; the importer separately rejects a final message that is not ASCII.
+
+Do not weaken tarball reconciliation merely to import a newly announced patch.
+If patch #411 exists but xterm-411.tgz does not yet exist, wait for the matching
+snapshot or investigate the archive before changing this policy.
+
+FAILURE AND RECOVERY
+
+Refs are updated atomically after each complete version. A failure while
+downloading, applying, reconciling, converting the log, or writing a commit
+leaves that version unpublished; rerunning resumes after the last valid tag.
+
+Downloads live under upstream/patches and upstream/tarballs. A .part file is an
+interrupted download and can be removed. If gzip validation reports a corrupt
+cached artifact, remove only the named cache file and rerun so it is fetched
+again. --offline intentionally fails when any required artifact is absent.
+
+The importer refuses noncontiguous tags, a missing branch with importer tags,
+a branch that does not point at its newest tag, or an upstream branch checked
+out in a worktree. Resolve those as ref-integrity problems; do not bypass the
+checks or edit published commits casually.
+
+OPTIONS AND ENVIRONMENT
+
+  --to VERSION  Stop at an exact available patch level.
+  --offline     Use only the existing upstream/ cache.
+  -h, --help    Show this operator runbook.
+
+XTERM_ARCHIVE_URL overrides the full-tarball archive root.
+XTERM_PATCH_URL overrides the patch archive root.
+
+Required tools: Bash, Git, curl, GNU date, diff, gzip, iconv, Pandoc, patch,
+SHA-256 utilities, tar, and standard POSIX text/file utilities.
 EOF
 }
 
@@ -75,6 +190,10 @@ fi
 [[ $repo == "$project_dir" ]] ||
     die "the importer must live in the repository's top-level tools directory"
 git_dir=$(git -C "$repo" rev-parse --absolute-git-dir)
+if git -C "$repo" worktree list --porcelain |
+    grep -Fqx "branch $UPSTREAM_REF"; then
+    die "branch 'xterm-upstream' is checked out; switch that worktree first"
+fi
 cache="$repo/upstream"
 mkdir -p "$cache/patches" "$cache/tarballs"
 
