@@ -65,6 +65,12 @@ For invasive work, keep cohesive changes as separate topic branches where
 practical.  That makes it possible to rebase, temporarily drop a surgery, or
 format a patch series for upstream independently.
 
+The first development commit moves upstream's flat release tree into the
+organized `src/`, `data/`, `docs/`, and `tests/` directories.  Keeping that
+move separate and content-identical lets Git's rename detection carry later
+upstream edits across the layout boundary during a rebase.  The Meson port and
+removal of the old build machinery are separate commits for the same reason.
+
 Useful importer options:
 
 - `--to 410` stops at a particular patch level, which is useful for testing.

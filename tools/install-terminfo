@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+tic=$1
+source_file=$2
+data_dir=$3
+destination=${MESON_INSTALL_DESTDIR_PREFIX}/${data_dir}/terminfo
+
+mkdir -p "$destination"
+exec "$tic" -x -o "$destination" "$source_file"

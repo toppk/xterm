@@ -1,0 +1,102 @@
+option(
+    'xterm',
+    type: 'feature',
+    value: 'enabled',
+    description: 'Build the xterm executable (requires the X Toolkit and Athena widgets)',
+)
+option(
+    'wide-chars',
+    type: 'boolean',
+    value: true,
+    description: 'Enable wide-character support',
+)
+option(
+    'tek4014',
+    type: 'boolean',
+    value: true,
+    description: 'Enable Tektronix 4014 emulation',
+)
+option(
+    'sixel-graphics',
+    type: 'boolean',
+    value: true,
+    description: 'Enable sixel graphics',
+)
+option(
+    'regis-graphics',
+    type: 'boolean',
+    value: false,
+    description: 'Enable ReGIS graphics',
+)
+option(
+    'screen-dumps',
+    type: 'boolean',
+    value: true,
+    description: 'Enable HTML and SVG screen dumps',
+)
+option(
+    'builtin-xpms',
+    type: 'boolean',
+    value: false,
+    description: 'Embed all supplied XPM icons',
+)
+option(
+    'trace',
+    type: 'boolean',
+    value: false,
+    description: 'Enable development tracing',
+)
+option(
+    'freetype',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable Xft/fontconfig rendering',
+)
+option(
+    'xinerama',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable Xinerama geometry support',
+)
+option(
+    'xpm',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable libXpm icon support',
+)
+option(
+    'xcursor',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable Xcursor theme support',
+)
+option(
+    'double-buffer',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable the X double-buffer extension',
+)
+option(
+    'pcre2',
+    type: 'feature',
+    value: 'auto',
+    description: 'Use PCRE2 for selection regular expressions',
+)
+option(
+    'utempter',
+    type: 'feature',
+    value: 'auto',
+    description: 'Use libutempter for login records',
+)
+option(
+    'luit',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable the external luit character-set filter',
+)
+option(
+    'app-defaults-dir',
+    type: 'string',
+    value: '/etc/X11/app-defaults',
+    description: 'Installation directory for Xt application defaults',
+)
