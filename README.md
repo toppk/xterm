@@ -2,6 +2,9 @@
 
 This repository tracks upstream xterm as a reproducible Git history while
 maintaining a structured source tree and a strict Meson build on `master`.
+The current `master` branch is based on upstream **Patch #410**. That is a
+recorded baseline, not a claim that this branch is always based on the newest
+published patch.
 
 ## Build and run
 
@@ -73,6 +76,7 @@ existing one.
 
 ## Documentation
 
+- [Intentional differences from upstream](DRIFT.md)
 - [Upstream import and rebase workflow](UPSTREAM.md)
 - [xterm user manual](docs/man/xterm.man)
 - [Supported control sequences](docs/ctlseqs.txt)
@@ -84,7 +88,6 @@ The historical 1991 README follows, for posterity.
 ---
 
 ### Abandon All Hope, Ye Who Enter Here
-
 
 This is undoubtedly the most ugly program in the distribution.  It was one of
 the first "serious" programs ported, and still has a lot of historical baggage.

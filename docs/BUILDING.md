@@ -16,6 +16,16 @@ Xmu, Xext, and ncurses. Xft/fontconfig, Xinerama, Xcursor, Xpm, PCRE2, and
 libutempter are detected as optional features. Meson reports the selected
 feature set at the end of configuration.
 
+The default behavior follows Fedora's long-standing xterm configuration:
+Meta sends Escape, the backarrow key sends Delete, session logging is built
+in, and Linux builds support the `spawn-new-terminal` action. These choices
+can be changed with `-Dmeta-sends-escape`, `-Dbackarrow-key-is-bs`,
+`-Dlogging`, and `-Dspawn-new-terminal`.
+
+Meson obtains the Xt application-defaults installation directory from
+`pkg-config`. Override it for a staged or nonstandard X installation with
+`-Dapp-defaults-dir=/path/to/app-defaults`.
+
 Useful development configurations include:
 
 ```sh

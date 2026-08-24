@@ -134,6 +134,18 @@ regis_graphics = get_option('regis-graphics')
 screen_dumps = get_option('screen-dumps')
 builtin_xpms = get_option('builtin-xpms')
 trace = get_option('trace')
+meta_sends_escape = get_option('meta-sends-escape')
+backarrow_key_is_bs = get_option('backarrow-key-is-bs')
+logging = get_option('logging')
+
+spawn_new_terminal_option = get_option('spawn-new-terminal')
+spawn_new_terminal = (
+    host_machine.system() == 'linux'
+    and not spawn_new_terminal_option.disabled()
+)
+if spawn_new_terminal_option.enabled() and not spawn_new_terminal
+    error('The spawn-new-terminal option requires Linux procfs')
+endif
 
 conf.set('OPT_256_COLORS', 1)
 conf.set('OPT_DIRECT_COLOR', 1)
@@ -151,6 +163,15 @@ conf.set('OPT_REGIS_GRAPHICS', regis_graphics ? 1 : 0)
 conf.set('OPT_GRAPHICS', (sixel_graphics or regis_graphics) ? 1 : 0)
 conf.set('OPT_PRINT_GRAPHICS', 0)
 conf.set('SCROLLBAR_RIGHT', 1)
+conf.set('DEF_META_SENDS_ESC', meta_sends_escape ? 1 : 0)
+conf.set('DEF_BACKARO_BS', backarrow_key_is_bs ? 1 : 0)
+conf.set('OPT_EXEC_XTERM', spawn_new_terminal ? 1 : 0)
+if spawn_new_terminal
+    conf.set_quoted('PROCFS_ROOT', '/proc')
+endif
+if logging
+    conf.set('ALLOWLOGGING', 1)
+endif
 
 xterm_option = get_option('xterm')
 build_xterm = false
@@ -342,6 +363,23 @@ else
     conf.set('OPT_LUIT_PROG', 0)
 endif
 
+app_defaults_dir = get_option('app-defaults-dir')
+if app_defaults_dir == ''
+    fallback_app_defaults_dir = (
+        get_option('prefix')
+        / get_option('datadir')
+        / 'X11/app-defaults'
+    )
+    if build_xterm
+        app_defaults_dir = xt_dep.get_variable(
+            pkgconfig: 'appdefaultdir',
+            default_value: fallback_app_defaults_dir,
+        )
+    else
+        app_defaults_dir = fallback_app_defaults_dir
+    endif
+endif
+
 configure_file(output: 'xtermcfg.h', configuration: conf)
 
 inc = include_directories('.', 'src')
@@ -358,6 +396,11 @@ summary(
         'sixel graphics': sixel_graphics,
         'ReGIS graphics': regis_graphics,
         'screen dumps': screen_dumps,
+        'Meta sends Escape': meta_sends_escape,
+        'backarrow sends BS': backarrow_key_is_bs,
+        'spawn new terminal': spawn_new_terminal,
+        'session logging': logging,
+        'app-defaults': app_defaults_dir,
         'strict warnings': get_option('werror'),
     },
     section: 'Build configuration',

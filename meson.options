@@ -47,6 +47,30 @@ option(
     description: 'Enable development tracing',
 )
 option(
+    'meta-sends-escape',
+    type: 'boolean',
+    value: true,
+    description: 'Send Escape before characters produced with Meta',
+)
+option(
+    'backarrow-key-is-bs',
+    type: 'boolean',
+    value: false,
+    description: 'Make the backarrow key send Backspace rather than Delete',
+)
+option(
+    'spawn-new-terminal',
+    type: 'feature',
+    value: 'auto',
+    description: 'Enable the spawn-new-terminal action on systems with procfs',
+)
+option(
+    'logging',
+    type: 'boolean',
+    value: true,
+    description: 'Enable session logging to files',
+)
+option(
     'freetype',
     type: 'feature',
     value: 'auto',
@@ -97,6 +121,6 @@ option(
 option(
     'app-defaults-dir',
     type: 'string',
-    value: '/etc/X11/app-defaults',
-    description: 'Installation directory for Xt application defaults',
+    value: '',
+    description: 'Xt application-defaults directory (empty uses pkg-config)',
 )

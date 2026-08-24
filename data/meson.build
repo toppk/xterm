@@ -1,7 +1,6 @@
 datadir = get_option('datadir')
 bindir = get_option('bindir')
 mandir = get_option('mandir')
-app_defaults_dir = get_option('app-defaults-dir')
 pixmaps_dir = get_option('prefix') / datadir / 'pixmaps'
 
 install_data(
@@ -134,6 +133,10 @@ manpage_args = [
     app_defaults_dir,
     '--pixmaps',
     pixmaps_dir,
+    '--meta-sends-escape',
+    meta_sends_escape ? 'true' : 'false',
+    '--backarrow-key-is-bs',
+    backarrow_key_is_bs ? 'true' : 'false',
     '--strings-max',
     (sixel_graphics or regis_graphics) ? '600000' : '20000',
 ]

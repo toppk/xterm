@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2014-2025,2026 Thomas Dickey <dickey@invisible-island.net> -->
-<component type="desktop">
-  <id>xterm.desktop</id>
+<component type="desktop-application">
+  <id>net.invisible_island.xterm</id>
+  <launchable type="desktop-id">xterm.desktop</launchable>
   <metadata_license>CC-BY-3.0</metadata_license>
   <content_rating type="oars-1.0" />
   <project_license>X11</project_license>
@@ -39,9 +40,9 @@
   </releases>
   <url type="homepage">https://invisible-island.net/xterm/</url>
   <update_contact>dickey@invisible-island.net</update_contact>
-  <developer_name>Thomas E. Dickey</developer_name>
+  <developer id="net.invisible-island">
+    <name>Thomas E. Dickey</name>
+  </developer>
   <url type="bugtracker">https://invisible-island.net/xterm/xterm.faq.html#report_bugs</url>
-  <url type="donation"/>
   <url type="help">https://invisible-island.net/xterm/xterm.faq.html</url>
-  <url type="translate"/>
 </component>

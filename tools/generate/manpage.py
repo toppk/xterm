@@ -13,6 +13,16 @@ def main() -> int:
     parser.add_argument("--version-header", required=True)
     parser.add_argument("--app-defaults", required=True)
     parser.add_argument("--pixmaps", required=True)
+    parser.add_argument(
+        "--meta-sends-escape",
+        choices=("true", "false"),
+        required=True,
+    )
+    parser.add_argument(
+        "--backarrow-key-is-bs",
+        choices=("true", "false"),
+        required=True,
+    )
     parser.add_argument("--strings-max", required=True)
     args = parser.parse_args()
 
@@ -28,8 +38,8 @@ def main() -> int:
         "__default_termname__": "xterm",
         "__default_termid__": "420",
         "__alt_sends_esc__": "false",
-        "__meta_sends_esc__": "false",
-        "__backarrow_is_bs__": "true",
+        "__meta_sends_esc__": args.meta_sends_escape,
+        "__backarrow_is_bs__": args.backarrow_key_is_bs,
         "__backarrow_is_erase__": "false",
         "__delete_is_del__": "maybe",
         "__double_buffer__": "false",
