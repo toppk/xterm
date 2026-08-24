@@ -48,7 +48,6 @@ header_checks = {
     'HAVE_STDLIB_H': 'stdlib.h',
     'HAVE_STDNORETURN_H': 'stdnoreturn.h',
     'HAVE_SYS_PARAM_H': 'sys/param.h',
-    'HAVE_SYS_PTEM_H': 'sys/ptem.h',
     'HAVE_SYS_TIME_H': 'sys/time.h',
     'HAVE_SYS_TTYDEFAULTS_H': 'sys/ttydefaults.h',
     'HAVE_SYS_WAIT_H': 'sys/wait.h',
@@ -63,6 +62,11 @@ foreach macro, header : header_checks
         conf.set(macro, 1)
     endif
 endforeach
+
+# sys/ptem.h is a System V STREAMS interface, not a Linux interface.
+if host_machine.system() != 'linux' and cc.has_header('sys/ptem.h')
+    conf.set('HAVE_SYS_PTEM_H', 1)
+endif
 
 function_checks = {
     'HAVE_CLOCK_GETTIME': 'clock_gettime',
@@ -218,7 +222,13 @@ if not xterm_option.disabled()
         if cc.has_function('XkbQueryExtension', dependencies: x11_dep)
             conf.set('HAVE_XKBQUERYEXTENSION', 1)
         endif
-        if cc.has_header('X11/extensions/XKBbells.h', dependencies: x11_dep)
+        # Modern Linux X11 development packages do not ship this legacy
+        # convenience header. xterm provides fallback bell identifiers.
+        if (host_machine.system() != 'linux'
+                and cc.has_header(
+                    'X11/extensions/XKBbells.h',
+                    dependencies: x11_dep,
+                ))
             conf.set('HAVE_XKB_BELL_EXT', 1)
         endif
 
@@ -303,9 +313,13 @@ if not xterm_option.disabled()
             conf.set('OPT_SESSION_MGT', 0)
         endif
 
-        utempter_dep = dependency('libutempter', required: false)
-        if not utempter_dep.found()
+        if host_machine.system() == 'linux'
             utempter_dep = cc.find_library('utempter', required: false)
+        else
+            utempter_dep = dependency('libutempter', required: false)
+            if not utempter_dep.found()
+                utempter_dep = cc.find_library('utempter', required: false)
+            endif
         endif
         have_utempter = utempter_dep.found() and cc.has_header('utempter.h')
         if get_option('utempter').enabled() and not have_utempter

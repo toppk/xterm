@@ -34,6 +34,25 @@ install_data(
     rename: 'XTerm-color',
 )
 
+app_defaults_generator = files('../tools/generate/app-defaults.py')
+foreach resource_class : ['UXTerm', 'KOI8RXTerm']
+    custom_target(
+        resource_class + '-color',
+        input: 'app-defaults/XTerm-col.ad',
+        output: resource_class + '-color',
+        command: [
+            python,
+            app_defaults_generator,
+            '@INPUT@',
+            '@OUTPUT@',
+            '--class',
+            resource_class,
+        ],
+        install: true,
+        install_dir: app_defaults_dir,
+    )
+endforeach
+
 install_data(
     'icons/xterm.svg',
     'icons/xterm-color.svg',
@@ -47,6 +66,12 @@ install_data(
     'icons/filled-xterm.png',
     'icons/mini.xterm_48x48.png',
     install_dir: datadir / 'icons/hicolor/48x48/apps',
+    rename: [
+        'xterm.png',
+        'xterm-color.png',
+        'filled-xterm.png',
+        'mini.xterm.png',
+    ],
 )
 install_data(
     'icons/mini.xterm_16x16.png',
@@ -79,6 +104,14 @@ xpm_icons = files(
 install_data(xpm_icons, install_dir: datadir / 'pixmaps')
 
 install_data('termcap', 'terminfo', install_dir: datadir / 'xterm')
+
+install_data(
+    '../docs/README.i18n',
+    '../docs/THANKS',
+    '../docs/ctlseqs.txt',
+    '../docs/xterm.log.html',
+    install_dir: datadir / 'doc' / 'xterm',
+)
 
 tic = find_program('tic', required: false)
 if tic.found()
